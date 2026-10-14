@@ -1,10 +1,24 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PlayersModule } from './players/players.module';
 
 @Module({
-  imports: [PlayersModule],
+  imports: [
+    TypeOrmModule.forRoot({
+      type: 'postgres',
+      host: process.env.DB_HOST ?? 'localhost',
+      port: Number(process.env.DB_PORT ?? 5432),
+      username: process.env.DB_USER ?? 'osufr',
+      password: process.env.DB_PASSWORD ?? 'osufr',
+      database: process.env.DB_NAME ?? 'osufr',
+      autoLoadEntities: true,
+      // Auto-creates/updates tables from entities. Dev only: replace with migrations before prod.
+      synchronize: true,
+    }),
+    PlayersModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

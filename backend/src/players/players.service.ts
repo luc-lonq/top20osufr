@@ -1,24 +1,41 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Player } from './player.entity';
 
 @Injectable()
 export class PlayersService {
-  getPlayers(): object {
-    return { "message": "List of players" };
+  constructor(
+    @InjectRepository(Player)
+    private readonly playersRepository: Repository<Player>,
+  ) { }
+
+  getPlayers(): Promise<Player[]> {
+    return this.playersRepository.find();
   }
 
-  getPlayerById(id: number): object {
-    return { "message": `Player with ID: ${id}` };
+  async getPlayerById(id: number): Promise<Player> {
+    const player = await this.playersRepository.findOneBy({ id });
+    if (!player) {
+      throw new NotFoundException(`Player with ID: ${id} not found`);
+    }
+    return player;
   }
 
-  createPlayer(name: string): object {
-    return { "message": `Player ${name} created` };
+  createPlayer(name: string): Promise<Player> {
+    return this.playersRepository.save(this.playersRepository.create({ name }));
   }
 
-  updatePlayer(id: number, name: string): object {
-    return { "message": `Player with ID: ${id} updated to ${name}` };
+  async updatePlayer(id: number, name: string): Promise<Player> {
+    const player = await this.getPlayerById(id);
+    player.name = name;
+    return this.playersRepository.save(player);
   }
 
-  deletePlayer(id: number): object {
-    return { "message": `Player with ID: ${id} deleted` };
+  async deletePlayer(id: number): Promise<void> {
+    const result = await this.playersRepository.delete(id);
+    if (!result.affected) {
+      throw new NotFoundException(`Player with ID: ${id} not found`);
+    }
   }
 }

@@ -1,32 +1,35 @@
-import { Controller, Delete, Post, Get, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { PlayersService } from './players.service';
+import { Player } from './player.entity';
+import { PlayerDto } from './dto/player.dto';
 
 @Controller('players')
 export class PlayersController {
   constructor(private readonly playersService: PlayersService) { }
 
   @Get()
-  getPlayers(): object {
+  getPlayers(): Promise<Player[]> {
     return this.playersService.getPlayers();
   }
 
   @Get(':id')
-  getPlayerById(id: number): object {
+  getPlayerById(@Param('id', ParseIntPipe) id: number): Promise<Player> {
     return this.playersService.getPlayerById(id);
   }
 
   @Post()
-  createPlayer(name: string): object {
-    return this.playersService.createPlayer(name);
+  createPlayer(@Body() body: PlayerDto): Promise<Player> {
+    return this.playersService.createPlayer(body.name);
   }
 
   @Put(':id')
-  updatePlayer(id: number, name: string): object {
-    return this.playersService.updatePlayer(id, name);
+  updatePlayer(@Param('id', ParseIntPipe) id: number, @Body() body: PlayerDto): Promise<Player> {
+    return this.playersService.updatePlayer(id, body.name);
   }
 
   @Delete(':id')
-  deletePlayer(id: number): object {
+  @HttpCode(204)
+  deletePlayer(@Param('id', ParseIntPipe) id: number): Promise<void> {
     return this.playersService.deletePlayer(id);
   }
 }
