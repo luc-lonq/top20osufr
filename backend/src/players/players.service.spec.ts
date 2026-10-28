@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
-import { OsuApiService, OsuUser } from '../osu-api/osu-api.service';
+import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
 import { Player } from './player.entity';
 import { PlayersService } from './players.service';
 
@@ -24,14 +24,35 @@ function osuUser(yearPlayCount: number): OsuUser {
   };
 }
 
+function osuScore(id: number, pp: number, endedAt: string): OsuScore {
+  return {
+    id,
+    ended_at: endedAt,
+    pp,
+    accuracy: 0.99,
+    max_combo: 1000,
+    rank: 'S',
+    mods: [],
+    beatmap: { id, version: 'Insane', difficulty_rating: 6 },
+    beatmapset: {
+      id,
+      title: 'map',
+      artist: 'artist',
+      creator: 'mapper',
+      covers: {},
+    },
+  };
+}
+
 describe('PlayersService', () => {
   let service: PlayersService;
   let stored: Player | null;
-  const osuApi = { getUser: jest.fn() };
+  const osuApi = { getUser: jest.fn(), getUserScores: jest.fn() };
 
   beforeEach(async () => {
     stored = null;
     const repository = {
+      find: () => Promise.resolve(stored ? [{ ...stored }] : []),
       findOneBy: () => Promise.resolve(stored && { ...stored }),
       create: (player: Partial<Player>) => ({ ...player }) as Player,
       save: (player: Player) => {
@@ -85,5 +106,24 @@ describe('PlayersService', () => {
     const player = await service.updatePlayer(1, { eligible: null });
     expect(player.eligibilityOverridden).toBe(false);
     expect(player.votable).toBe(false);
+  });
+
+  it('ranks the plays of the vote year by pp', async () => {
+    osuApi.getUser.mockResolvedValue(osuUser(6_000));
+    await service.addPlayer('1');
+    osuApi.getUserScores.mockImplementation((_id: number, type: string) =>
+      Promise.resolve(
+        type === 'best'
+          ? [
+              osuScore(1, 900, '2025-12-31T23:00:00Z'),
+              osuScore(2, 500, '2026-02-01T10:00:00Z'),
+              osuScore(3, 700, '2026-05-01T10:00:00Z'),
+            ]
+          : [],
+      ),
+    );
+    const scores = await service.getTopScores();
+    expect(scores.map((score) => score.id)).toEqual([3, 2]);
+    expect(scores[0].player).toMatchObject({ id: 1 });
   });
 });

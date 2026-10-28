@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { MIN_CANDIDATE_YEAR_PLAYCOUNT, VOTE_YEAR } from '../common/vote-rules';
@@ -8,19 +8,27 @@ import {
   PlayerDto,
   PlayerScoresDto,
   ScoreDto,
+  TopScoreDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { Player } from './player.entity';
 
 const SCORES_CACHE_TTL_MS = 30 * 60 * 1000;
 const RANKING_PAGE_SIZE = 50;
+const TOP_SCORES_LIMIT = 100;
+// Parallel osu! API requests when building the top plays.
+const TOP_SCORES_CONCURRENCY = 5;
 
 @Injectable()
 export class PlayersService {
+  private readonly logger = new Logger(PlayersService.name);
   private readonly scoresCache = new Map<
     number,
     { scores: PlayerScoresDto; expiresAt: number }
   >();
+  private topScoresCache?: { scores: TopScoreDto[]; expiresAt: number };
+  // Shared by concurrent requests while the top plays are being built.
+  private topScoresBuild?: Promise<TopScoreDto[]>;
 
   constructor(
     @InjectRepository(Player)
@@ -70,6 +78,17 @@ export class PlayersService {
     return scores;
   }
 
+  // Best pp plays of the vote year across all players.
+  async getTopScores(): Promise<TopScoreDto[]> {
+    if (this.topScoresCache && Date.now() < this.topScoresCache.expiresAt) {
+      return this.topScoresCache.scores;
+    }
+    this.topScoresBuild ??= this.buildTopScores().finally(() => {
+      this.topScoresBuild = undefined;
+    });
+    return this.topScoresBuild;
+  }
+
   // Adds a player by osu! id or username, or refreshes it if already there.
   async addPlayer(user: string): Promise<PlayerDto> {
     const osuUser = await this.osuApi.getUser(
@@ -108,6 +127,7 @@ export class PlayersService {
       await this.refresh(player);
     }
     this.scoresCache.clear();
+    this.topScoresCache = undefined;
     return this.getPlayers();
   }
 
@@ -131,6 +151,42 @@ export class PlayersService {
     if (!result.affected) {
       throw new NotFoundException(`Player with ID: ${id} not found`);
     }
+  }
+
+  private async buildTopScores(): Promise<TopScoreDto[]> {
+    const queue = await this.playersRepository.find();
+    const scores: TopScoreDto[] = [];
+    const worker = async () => {
+      for (let player = queue.pop(); player; player = queue.pop()) {
+        try {
+          const { best } = await this.getScores(player.id);
+          const summary = {
+            id: player.id,
+            username: player.username,
+            avatarUrl: player.avatarUrl,
+            countryCode: player.countryCode,
+          };
+          scores.push(...best.map((score) => ({ ...score, player: summary })));
+        } catch (error) {
+          // One failing player shouldn't hide everyone else's plays.
+          this.logger.warn(
+            `Could not fetch scores of ${player.username}: ${String(error)}`,
+          );
+        }
+      }
+    };
+    await Promise.all(
+      Array.from({ length: TOP_SCORES_CONCURRENCY }, () => worker()),
+    );
+
+    const top = scores
+      .sort((a, b) => (b.pp ?? 0) - (a.pp ?? 0))
+      .slice(0, TOP_SCORES_LIMIT);
+    this.topScoresCache = {
+      scores: top,
+      expiresAt: Date.now() + SCORES_CACHE_TTL_MS,
+    };
+    return top;
   }
 
   private async refresh(player: Player): Promise<void> {

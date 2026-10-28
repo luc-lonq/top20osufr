@@ -21,6 +21,7 @@ export function Layout() {
   const links = [
     { to: '/', label: 'Accueil' },
     { to: '/players', label: 'Joueurs' },
+    { to: '/scores', label: 'Top plays' },
     { to: '/vote', label: 'Voter' },
     ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
   ]

@@ -40,6 +40,11 @@ export interface ScoreDto {
   };
 }
 
+// A play from the all-players ranking, with who set it.
+export interface TopScoreDto extends ScoreDto {
+  player: Pick<PlayerDto, 'id' | 'username' | 'avatarUrl' | 'countryCode'>;
+}
+
 export interface PlayerScoresDto {
   pinned: ScoreDto[];
   best: ScoreDto[];

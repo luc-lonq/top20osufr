@@ -4,6 +4,7 @@ import { AdminPage } from '@/pages/admin'
 import { HomePage } from '@/pages/home'
 import { PlayerPage } from '@/pages/player'
 import { PlayersPage } from '@/pages/players'
+import { ScoresPage } from '@/pages/scores'
 import { VotePage } from '@/pages/vote'
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
         <Route index element={<HomePage />} />
         <Route path="players" element={<PlayersPage />} />
         <Route path="players/:id" element={<PlayerPage />} />
+        <Route path="scores" element={<ScoresPage />} />
         <Route path="vote" element={<VotePage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route

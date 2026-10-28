@@ -53,6 +53,11 @@ export interface Score {
   }
 }
 
+// A play from the all-players ranking, with who set it.
+export interface TopScore extends Score {
+  player: Pick<Player, 'id' | 'username' | 'avatarUrl' | 'countryCode'>
+}
+
 export interface PlayerScores {
   pinned: Score[]
   best: Score[]
@@ -144,6 +149,7 @@ export const api = {
   players: () => request<Player[]>('/players'),
   player: (id: number) => request<Player>(`/players/${id}`),
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
+  topScores: () => request<TopScore[]>('/scores'),
   addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
   importPlayers: (count: number) =>
     send<Player[]>('POST', '/players/import', { count }),

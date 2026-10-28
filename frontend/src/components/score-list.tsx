@@ -1,25 +1,36 @@
+import { Link } from 'react-router'
+import { CountryFlag } from '@/components/country-flag'
+import { PlayerAvatar } from '@/components/player-avatar'
 import { Badge } from '@/components/ui/badge'
-import type { Score } from '@/lib/api'
+import type { Score, TopScore } from '@/lib/api'
 import { formatAccuracy, formatDate, formatNumber } from '@/lib/format'
 
 export function ScoreList({
   scores,
   emptyLabel,
+  numbered = false,
 }: {
-  scores: Score[]
+  // Scores with a player show who set them (the all-players ranking).
+  scores: (Score | TopScore)[]
   emptyLabel: string
+  numbered?: boolean
 }) {
   if (scores.length === 0) {
     return <p className="py-6 text-muted-foreground">{emptyLabel}</p>
   }
 
   return (
-    <ul className="space-y-3">
-      {scores.map((score) => (
+    <ol className="space-y-3">
+      {scores.map((score, index) => (
         <li
           key={score.id}
           className="flex items-center gap-4 border-2 border-border bg-card p-3 shadow-sm"
         >
+          {numbered && (
+            <span className="w-8 shrink-0 text-center font-mono text-xl font-bold text-muted-foreground">
+              {index + 1}
+            </span>
+          )}
           {score.beatmap.coverUrl && (
             <img
               src={score.beatmap.coverUrl}
@@ -28,6 +39,20 @@ export function ScoreList({
             />
           )}
           <div className="min-w-0 flex-1">
+            {'player' in score && (
+              <Link
+                to={`/players/${score.player.id}`}
+                className="mb-1 flex w-fit items-center gap-2 text-sm font-bold hover:text-primary"
+              >
+                <PlayerAvatar
+                  username={score.player.username}
+                  avatarUrl={score.player.avatarUrl}
+                  className="size-6 border"
+                />
+                <CountryFlag countryCode={score.player.countryCode} />
+                {score.player.username}
+              </Link>
+            )}
             <a
               href={`https://osu.ppy.sh/b/${score.beatmap.id}`}
               target="_blank"
@@ -61,6 +86,6 @@ export function ScoreList({
           </div>
         </li>
       ))}
-    </ul>
+    </ol>
   )
 }
