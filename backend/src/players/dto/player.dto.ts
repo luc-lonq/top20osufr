@@ -19,6 +19,20 @@ export interface PlayerDto {
   ineligibilityReasons: string[];
   // Stats on January 1st 2026, to show the evolution over the year.
   previous: Omit<LegacySnapshot, 'osuId' | 'username'> | null;
+  // Place in the 2025 top 20, null when not in it.
+  previousTopRank: number | null;
+}
+
+// One place of the 2025 top 20.
+export interface PreviousTopEntryDto {
+  rank: number;
+  osuId: number;
+  // Current username when the player is in the list, else the one of
+  // January 1st 2026.
+  username: string;
+  avatarUrl: string;
+  // Whether the player is in this year's list (has a player page).
+  isCandidate: boolean;
 }
 
 export interface ScoreDto {

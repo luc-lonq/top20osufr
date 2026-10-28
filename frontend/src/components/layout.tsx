@@ -27,19 +27,23 @@ export function Layout() {
   ]
 
   return (
-    <div className="min-h-svh flex flex-col">
+    <div className="flex min-h-svh flex-col">
+      {/* The brand: bleu, blanc, rouge. */}
       <div className="flex h-1.5" aria-hidden>
-        <span className="flex-1 bg-primary" />
-        <span className="flex-1 bg-card" />
-        <span className="flex-1 bg-secondary" />
+        <span className="flex-1 bg-flag-blue" />
+        <span className="flex-1 bg-flag-white" />
+        <span className="flex-1 bg-flag-red" />
       </div>
-      <header className="border-b-2 border-border bg-card">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
-          <NavLink to="/" className="font-black uppercase tracking-tight">
-            osu! FR <span className="text-primary">Top 20</span>{' '}
-            <span className="font-mono text-secondary">2026</span>
+      <header className="border-b border-rule">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
+          <NavLink
+            to="/"
+            aria-label="Top 20 osu! France 2026, accueil"
+            className="font-display text-xl leading-none whitespace-nowrap"
+          >
+            osu! FR 2026
           </NavLink>
-          <nav className="flex flex-wrap gap-1">
+          <nav className="flex flex-wrap gap-x-5 gap-y-1">
             {links.map((link) => (
               <NavLink
                 key={link.to}
@@ -47,10 +51,10 @@ export function Layout() {
                 end={link.to === '/'}
                 className={({ isActive }) =>
                   cn(
-                    'px-2 py-1 text-sm font-semibold uppercase',
+                    'py-1 text-sm font-medium whitespace-nowrap underline-offset-[0.45em] transition-colors',
                     isActive
-                      ? 'bg-primary text-primary-foreground'
-                      : 'hover:bg-muted',
+                      ? 'text-ink underline decoration-signal decoration-[3px]'
+                      : 'text-ink-3 hover:text-ink',
                   )
                 }
               >
@@ -71,11 +75,11 @@ export function Layout() {
             </Button>
             {user ? (
               <>
-                <Avatar className="size-8 border-2 border-border">
+                <Avatar className="size-8">
                   <AvatarImage src={user.avatarUrl} alt="" />
                   <AvatarFallback>{user.username[0]}</AvatarFallback>
                 </Avatar>
-                <span className="hidden text-sm font-semibold sm:inline">
+                <span className="hidden text-sm font-bold sm:inline">
                   {user.username}
                 </span>
                 <Button
@@ -95,11 +99,13 @@ export function Layout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
         <Outlet />
       </main>
-      <footer className="border-t-2 border-border py-4 text-center text-xs text-muted-foreground">
-        Vote communautaire du top 20 des joueurs osu! français — {2026}
+      <footer className="border-t border-rule-2">
+        <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-ink-3 sm:px-6">
+          Vote communautaire du top 20 des joueurs osu! français, saison 2026.
+        </p>
       </footer>
     </div>
   )

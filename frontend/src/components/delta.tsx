@@ -1,7 +1,7 @@
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// Evolution since January 1st 2026: ▲ in blue when better, ▼ in red.
+// Evolution since January 1st 2026: ▲ in ink when better, ▼ in the red spot.
 export function Delta({
   value,
   suffix = '',
@@ -13,29 +13,25 @@ export function Delta({
 }) {
   if (value === null) {
     return (
-      <span className={cn('font-mono text-xs text-muted-foreground', className)}>
-        nouveau
-      </span>
+      <span className={cn('text-xs text-ink-3', className)}>nouveau</span>
     )
   }
   const rounded = Math.round(value)
   if (rounded === 0) {
-    return (
-      <span className={cn('font-mono text-xs text-muted-foreground', className)}>
-        =
-      </span>
-    )
+    return <span className={cn('text-xs text-ink-3', className)}>stable</span>
   }
   const up = rounded > 0
   return (
     <span
       className={cn(
-        'font-mono text-xs font-bold',
-        up ? 'text-primary' : 'text-secondary',
+        'text-xs font-bold whitespace-nowrap',
+        up ? 'text-ink' : 'text-signal-text',
         className,
       )}
     >
-      {up ? '▲' : '▼'} {formatNumber(Math.abs(rounded))}
+      <span aria-hidden>{up ? '▲' : '▼'}</span>
+      <span className="sr-only">{up ? 'en hausse de' : 'en baisse de'}</span>{' '}
+      {formatNumber(Math.abs(rounded))}
       {suffix}
     </span>
   )

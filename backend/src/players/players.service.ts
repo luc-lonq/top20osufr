@@ -1,12 +1,14 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { PREVIOUS_TOP_20, previousTopRank } from '../common/previous-top';
 import { MIN_CANDIDATE_YEAR_PLAYCOUNT, VOTE_YEAR } from '../common/vote-rules';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
 import {
   PlayerDto,
   PlayerScoresDto,
+  PreviousTopEntryDto,
   ScoreDto,
   TopScoreDto,
   UpdatePlayerDto,
@@ -46,6 +48,27 @@ export class PlayersService {
 
   async getPlayer(id: number): Promise<PlayerDto> {
     return this.toDto(await this.findPlayer(id));
+  }
+
+  // Last year's top 20, with today's usernames where we have them.
+  async getPreviousTop(): Promise<PreviousTopEntryDto[]> {
+    const players = await this.playersRepository.findBy({
+      id: In(PREVIOUS_TOP_20),
+    });
+    const byId = new Map(players.map((player) => [player.id, player]));
+    return PREVIOUS_TOP_20.map((osuId, index) => {
+      const player = byId.get(osuId);
+      return {
+        rank: index + 1,
+        osuId,
+        username:
+          player?.username ??
+          this.legacyService.getSnapshot(osuId)?.username ??
+          String(osuId),
+        avatarUrl: player?.avatarUrl ?? `https://a.ppy.sh/${osuId}`,
+        isCandidate: player !== undefined,
+      };
+    });
   }
 
   async getVotablePlayerIds(): Promise<Set<number>> {
@@ -268,6 +291,7 @@ export class PlayersService {
         pp: snapshot.pp,
         playCount: snapshot.playCount,
       },
+      previousTopRank: previousTopRank(player.id),
     };
   }
 }

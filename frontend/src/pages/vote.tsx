@@ -21,9 +21,7 @@ import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
@@ -66,22 +64,20 @@ export function VotePage() {
   }
   if (!user) {
     return (
-      <Card className="mx-auto max-w-lg border-2 shadow-md">
-        <CardHeader>
-          <CardTitle className="uppercase">Connexion requise</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p>Connecte-toi avec ton compte osu! pour voter.</p>
-          <Button asChild>
-            <a href={LOGIN_URL}>Connexion osu!</a>
-          </Button>
-        </CardContent>
-      </Card>
+      <section className="max-w-lg space-y-5 border-t border-rule-2 pt-6">
+        <h1 className="text-page">Connexion requise</h1>
+        <p className="text-ink-2">
+          Connecte-toi avec ton compte osu! pour voter.
+        </p>
+        <Button asChild size="lg">
+          <a href={LOGIN_URL}>Connexion osu!</a>
+        </Button>
+      </section>
     )
   }
   if (!user.canVote) {
     return (
-      <Alert variant="destructive" className="mx-auto max-w-lg border-2">
+      <Alert variant="destructive" className="max-w-lg">
         <AlertTitle>Tu ne peux pas voter</AlertTitle>
         <AlertDescription>{user.voteBlockers.join(' ')}</AlertDescription>
       </Alert>
@@ -239,24 +235,27 @@ function BallotEditor({
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragged(null)}
     >
-      <div className="space-y-6 pb-24">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-black uppercase">Ton vote</h1>
-            <p className="text-muted-foreground">
+      <div className="space-y-8 pb-28">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <div className="space-y-3">
+            <h1 className="text-page">Ton vote</h1>
+            <p className="text-ink-2">
               Glisse les joueurs dans les paliers de points. Entre 9 et 20
               joueurs, au moins un par palier.
             </p>
           </div>
           {existing && (
-            <Badge variant="outline" className="font-mono">
-              Vote enregistré le {formatDate(existing.updatedAt)}
-            </Badge>
+            <p className="text-sm text-ink-3">
+              Vote enregistré le{' '}
+              <time dateTime={existing.updatedAt} className="font-bold text-ink">
+                {formatDate(existing.updatedAt)}
+              </time>
+            </p>
           )}
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="ruled border-b border-b-rule">
             {tiers.map((tier) => (
               <TierZone
                 key={tier.points}
@@ -271,17 +270,18 @@ function BallotEditor({
 
           <DropZone
             id={POOL_ID}
-            className="order-first space-y-3 border-2 border-border bg-card p-3 shadow-md lg:sticky lg:top-4 lg:order-none"
-            activeClassName="bg-secondary/10"
+            className="well order-first space-y-3 p-3 lg:sticky lg:top-4 lg:order-none"
+            activeClassName="bg-paper-3"
           >
-            <div className="flex items-baseline justify-between">
-              <h2 className="font-black uppercase">Joueurs</h2>
-              <span className="text-xs text-muted-foreground">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-xl">Joueurs</h2>
+              <span className="text-sm text-ink-3">
                 {pool.length} disponibles
               </span>
             </div>
             <Input
-              className="border-2"
+              className="bg-paper"
+              aria-label="Rechercher un joueur"
               placeholder="Rechercher…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -298,28 +298,31 @@ function BallotEditor({
                 </li>
               ))}
             </ul>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-ink-2">
               Astuce : un clic ajoute le joueur au premier palier libre. Glisse
               un joueur ici pour le retirer.
             </p>
           </DropZone>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t-2 border-border bg-card">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <p className="text-sm">
-              <span className="font-bold">{entries.length}</span>/20 joueurs
+        <div className="fixed inset-x-0 bottom-0 z-[200] border-t border-rule-2 bg-paper">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
+            <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
+              <span>
+                <span className="font-display text-xl">
+                  {entries.length}
+                </span>
+                /20 joueurs
+              </span>
               {emptyTiers.length > 0 && (
-                <span className="text-secondary">
-                  {' '}
-                  · paliers vides :{' '}
+                <span className="font-bold text-signal-text">
+                  Paliers vides :{' '}
                   {emptyTiers.map((tier) => tier.points).join(', ')} pts
                 </span>
               )}
             </p>
             <Button
               size="lg"
-              className="shadow-md"
               disabled={emptyTiers.length > 0 || submit.isPending}
               onClick={() => submit.mutate()}
             >
@@ -349,19 +352,24 @@ function TierZone({
   return (
     <DropZone
       id={tierDropId(tier.points)}
-      className="flex flex-col border-2 border-border bg-card shadow-md"
-      activeClassName={full ? 'bg-secondary/10' : 'bg-primary/10'}
+      className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]"
+      activeClassName={full ? 'bg-paper-3' : 'bg-paper-2'}
     >
-      <div className="flex items-center justify-between border-b-2 border-border px-3 py-2">
-        <span className="font-mono text-2xl font-bold text-primary">
+      <div className="pt-1">
+        <p className="font-display text-figure leading-none">
           {tier.points}
-          <span className="text-sm"> pts</span>
-        </span>
-        <Badge variant={players.length > 0 ? 'default' : 'destructive'}>
-          {players.length}/{tier.slots}
-        </Badge>
+          <span className="ml-1 font-sans text-sm font-bold">pts</span>
+        </p>
+        <p
+          className={cn(
+            'mt-1 text-xs',
+            players.length > 0 ? 'text-ink-3' : 'font-bold text-signal-text',
+          )}
+        >
+          {players.length}/{tier.slots} placés
+        </p>
       </div>
-      <div className="flex-1 space-y-1.5 p-2">
+      <div className="grid gap-2 sm:grid-cols-2">
         {players.map((player) => (
           <DraggablePlayer key={player.id} player={player} from={tier.points}>
             <PlayerChip player={player} onRemove={() => onRemove(player.id)} />
@@ -370,7 +378,7 @@ function TierZone({
         {Array.from({ length: tier.slots - players.length }, (_, i) => (
           <div
             key={i}
-            className="flex h-12 items-center justify-center border-2 border-dashed border-border/30 text-xs text-muted-foreground"
+            className="flex h-12 items-center px-3 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
           >
             Dépose un joueur
           </div>
@@ -443,21 +451,23 @@ function PlayerChip({
     <div
       onClick={onClick}
       className={cn(
-        'flex h-12 cursor-grab items-center gap-2 border-2 border-border bg-background px-2 select-none',
-        lifted && 'cursor-grabbing bg-card shadow-lg -rotate-1',
-        onClick && 'hover:bg-accent',
+        'flex h-12 cursor-grab items-center gap-2 border border-rule-2 bg-paper px-2 transition-colors select-none',
+        lifted &&
+          'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
+        onClick && 'hover:bg-paper-3',
       )}
     >
-      <DotsSixVerticalIcon className="shrink-0 text-muted-foreground" />
+      <DotsSixVerticalIcon className="shrink-0 text-ink-3" />
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}
-        className="size-8 shrink-0 border"
+        className="size-8 shrink-0"
       />
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate text-sm font-bold">{player.username}</p>
-        <p className="truncate font-mono text-[11px] text-muted-foreground">
-          <CountryFlag countryCode={player.countryCode} /> {formatNumber(player.pp)}pp
+        <p className="flex items-center gap-1.5 truncate text-xs text-ink-3">
+          <CountryFlag countryCode={player.countryCode} />
+          {formatNumber(player.pp)}pp
         </p>
       </div>
       {onRemove && (

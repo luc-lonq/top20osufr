@@ -1,11 +1,13 @@
 const numberFormat = new Intl.NumberFormat('fr-FR')
 
+// Chivo has no narrow no-break space (U+202F), the fr-FR group separator:
+// use a regular no-break space so thousands stay apart.
 export function formatNumber(value: number): string {
-  return numberFormat.format(Math.round(value))
+  return numberFormat.format(Math.round(value)).replace(/\u202f/g, '\u00a0')
 }
 
 export function formatRank(rank: number | null): string {
-  return rank === null ? '—' : `#${numberFormat.format(rank)}`
+  return rank === null ? 'n/a' : `#${formatNumber(rank)}`
 }
 
 export function formatAccuracy(accuracy: number): string {
@@ -20,3 +22,8 @@ export function formatDate(iso: string): string {
   })
 }
 
+
+// "1er", "2e", "20e".
+export function formatPlace(place: number): string {
+  return place === 1 ? '1er' : `${place}e`
+}

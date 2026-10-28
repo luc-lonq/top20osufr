@@ -21,22 +21,23 @@ export function PlayersPage() {
     .sort((a, b) => (b.pp ?? -Infinity) - (a.pp ?? -Infinity))
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-black uppercase">Joueurs</h1>
-        <p className="text-muted-foreground">
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <h1 className="text-page">Joueurs</h1>
+        <p className="text-ink-2">
           Les candidats de 2026 et leur évolution depuis le 1er janvier.
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <Input
-          className="max-w-xs border-2"
+          className="max-w-xs"
+          aria-label="Rechercher un joueur"
           placeholder="Rechercher un joueur…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        <label className="flex items-center gap-2 text-sm font-semibold">
+        <label className="flex items-center gap-2 text-sm font-medium">
           <Switch checked={votableOnly} onCheckedChange={setVotableOnly} />
           Éligibles seulement
         </label>
@@ -44,17 +45,17 @@ export function PlayersPage() {
 
       {error && <p className="text-destructive">{error.message}</p>}
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {isPending &&
           Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-56 w-full" />
+            <Skeleton key={i} className="h-60 w-full" />
           ))}
         {shown.map((player, index) => (
           <PlayerCard key={player.id} player={player} position={index + 1} />
         ))}
       </div>
       {players && shown.length === 0 && (
-        <p className="py-8 text-center text-muted-foreground">Aucun joueur.</p>
+        <p className="py-8 text-ink-3">Aucun joueur ne correspond.</p>
       )}
     </div>
   )

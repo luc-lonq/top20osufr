@@ -11,7 +11,7 @@ export function PlayerAvatar({
   className?: string
 }) {
   return (
-    <Avatar className={cn('border-2 border-border', className)}>
+    <Avatar className={cn(className)}>
       <AvatarImage src={avatarUrl} alt="" />
       <AvatarFallback>{username[0]}</AvatarFallback>
     </Avatar>

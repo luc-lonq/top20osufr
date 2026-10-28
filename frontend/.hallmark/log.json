@@ -1,0 +1,28 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "restyle",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "midnight",
+  "axes": "dark/grotesk-sans/warm",
+  "nav": "kept top bar",
+  "footer": "one line",
+  "signature": "the points ladder",
+  "prompt": "vote communautaire du top 20 osu! français 2026, theme Midnight par demande",
+  "date": "2026-10-28"
+ },
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "app",
+  "shape": "app screen",
+  "theme": "halftone",
+  "axes": "light/slab-serif/warm",
+  "nav": "kept top bar",
+  "footer": "one line",
+  "signature": "the points ladder",
+  "prompt": "vote communautaire du top 20 osu! français 2026",
+  "date": "2026-10-28"
+ }
+]

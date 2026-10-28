@@ -32,6 +32,18 @@ export interface Player {
     pp: number | null
     playCount: number | null
   } | null
+  // Place in the 2025 top 20, null when not in it.
+  previousTopRank: number | null
+}
+
+// One place of the 2025 top 20.
+export interface PreviousTopEntry {
+  rank: number
+  osuId: number
+  username: string
+  avatarUrl: string
+  // Whether the player is in this year's list (has a player page).
+  isCandidate: boolean
 }
 
 export interface Score {
@@ -150,6 +162,7 @@ export const api = {
   player: (id: number) => request<Player>(`/players/${id}`),
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
   topScores: () => request<TopScore[]>('/scores'),
+  previousTop: () => request<PreviousTopEntry[]>('/players/previous-top'),
   addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
   importPlayers: (count: number) =>
     send<Player[]>('POST', '/players/import', { count }),

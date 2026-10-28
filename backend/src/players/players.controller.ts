@@ -17,6 +17,7 @@ import type {
   ImportPlayersDto,
   PlayerDto,
   PlayerScoresDto,
+  PreviousTopEntryDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { PlayersService } from './players.service';
@@ -28,6 +29,12 @@ export class PlayersController {
   @Get()
   getPlayers(): Promise<PlayerDto[]> {
     return this.playersService.getPlayers();
+  }
+
+  // Declared before ':id' so the path is not read as an id.
+  @Get('previous-top')
+  getPreviousTop(): Promise<PreviousTopEntryDto[]> {
+    return this.playersService.getPreviousTop();
   }
 
   @Get(':id')

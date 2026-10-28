@@ -5,9 +5,7 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -38,21 +36,21 @@ export function AdminPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-black uppercase">Admin</h1>
+    <div className="space-y-8">
+      <h1 className="text-page">Admin</h1>
       <Tabs defaultValue="players">
         <TabsList>
           <TabsTrigger value="players">Joueurs</TabsTrigger>
           <TabsTrigger value="results">Résultats</TabsTrigger>
           <TabsTrigger value="ballots">Bulletins</TabsTrigger>
         </TabsList>
-        <TabsContent value="players" className="mt-4">
+        <TabsContent value="players" className="mt-6">
           <PlayersAdmin />
         </TabsContent>
-        <TabsContent value="results" className="mt-4">
+        <TabsContent value="results" className="mt-6">
           <ResultsAdmin />
         </TabsContent>
-        <TabsContent value="ballots" className="mt-4">
+        <TabsContent value="ballots" className="mt-6">
           <BallotsAdmin />
         </TabsContent>
       </Tabs>
@@ -97,39 +95,39 @@ function PlayersAdmin() {
   })
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-2 shadow-md">
-          <CardHeader>
-            <CardTitle>Ajouter un joueur</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form
-              className="flex gap-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                add.mutate()
-              }}
-            >
-              <Input
-                className="border-2"
-                placeholder="Pseudo ou id osu!"
-                value={user}
-                onChange={(event) => setUser(event.target.value)}
-              />
-              <Button type="submit" disabled={!user.trim() || add.isPending}>
-                Ajouter
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-        <Card className="border-2 shadow-md">
-          <CardHeader>
-            <CardTitle>Importer le classement FR</CardTitle>
-          </CardHeader>
-          <CardContent className="flex gap-2">
+    <div className="space-y-10">
+      <div className="well grid gap-x-8 gap-y-6 p-5 md:grid-cols-3">
+        <div className="space-y-2">
+          <label htmlFor="add-player" className="block text-sm font-bold">
+            Ajouter un joueur
+          </label>
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              add.mutate()
+            }}
+          >
             <Input
-              className="w-24 border-2"
+              id="add-player"
+              className="bg-paper"
+              placeholder="Pseudo ou id osu!"
+              value={user}
+              onChange={(event) => setUser(event.target.value)}
+            />
+            <Button type="submit" disabled={!user.trim() || add.isPending}>
+              Ajouter
+            </Button>
+          </form>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor="import-count" className="block text-sm font-bold">
+            Importer le classement FR
+          </label>
+          <div className="flex gap-2">
+            <Input
+              id="import-count"
+              className="w-24 bg-paper"
               type="number"
               min={1}
               max={500}
@@ -142,25 +140,22 @@ function PlayersAdmin() {
             >
               {importPlayers.isPending ? 'Import…' : 'Importer le top'}
             </Button>
-          </CardContent>
-        </Card>
-        <Card className="border-2 shadow-md">
-          <CardHeader>
-            <CardTitle>Stats osu!</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button
-              variant="secondary"
-              disabled={refresh.isPending}
-              onClick={() => refresh.mutate()}
-            >
-              {refresh.isPending ? 'Mise à jour…' : 'Rafraîchir tous les joueurs'}
-            </Button>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
+        <div className="space-y-2">
+          <p className="text-sm font-bold">Stats osu!</p>
+          <Button
+            variant="outline"
+            className="bg-paper"
+            disabled={refresh.isPending}
+            onClick={() => refresh.mutate()}
+          >
+            {refresh.isPending ? 'Mise à jour…' : 'Rafraîchir tous les joueurs'}
+          </Button>
+        </div>
       </div>
 
-      <div className="overflow-x-auto border-2 border-border bg-card shadow-md">
+      <div className="overflow-x-auto border-t border-rule-2">
         <Table>
           <TableHeader>
             <TableRow>
@@ -222,7 +217,7 @@ function PlayerAdminRow({
       <TableCell>
         <Link
           to={`/players/${player.id}`}
-          className="flex items-center gap-2 font-semibold hover:text-primary"
+          className="flex items-center gap-2 font-bold underline-offset-4 hover:underline"
         >
           <PlayerAvatar
             username={player.username}
@@ -232,28 +227,25 @@ function PlayerAdminRow({
           <CountryFlag countryCode={player.countryCode} /> {player.username}
         </Link>
       </TableCell>
-      <TableCell className="text-right font-mono">
+      <TableCell className="text-right">
         {formatRank(player.globalRank)}
       </TableCell>
       <TableCell
         className={cn(
-          'text-right font-mono',
+          'text-right',
           player.yearPlayCount < MIN_CANDIDATE_YEAR_PLAYCOUNT &&
-            'text-secondary',
+            'font-bold text-signal-text',
         )}
       >
         {formatNumber(player.yearPlayCount)}
       </TableCell>
       <TableCell>
         {player.votable ? (
-          <Badge>Votable</Badge>
+          <span className="text-sm">Votable</span>
         ) : (
-          <Badge
-            variant="destructive"
-            title={player.ineligibilityReasons.join(' · ')}
-          >
-            {player.ineligibilityReasons.join(' · ')}
-          </Badge>
+          <span className="text-sm font-bold text-signal-text">
+            {player.ineligibilityReasons.join(', ')}
+          </span>
         )}
       </TableCell>
       <TableCell>
@@ -272,16 +264,17 @@ function PlayerAdminRow({
               disabled={update.isPending}
               onClick={() => update.mutate({ eligible: null })}
             >
-              manuel · auto ↺
+              Manuel, revenir en auto
             </Button>
           ) : (
-            <span className="text-xs text-muted-foreground">auto</span>
+            <span className="text-xs text-ink-3">Auto</span>
           )}
         </div>
       </TableCell>
       <TableCell>
         <Input
           className="h-8 min-w-48"
+          aria-label={`Note admin pour ${player.username}`}
           placeholder="Raison, ex. restricted 6 mois"
           value={note}
           onChange={(event) => setNote(event.target.value)}
@@ -323,13 +316,14 @@ function ResultsAdmin() {
   const { countedBallots, excludedBallots } = results.data
 
   return (
-    <div className="space-y-4">
-      <p className="text-sm">
-        <span className="font-bold">{countedBallots}</span> bulletin(s)
-        comptés, <span className="font-bold">{excludedBallots}</span>{' '}
+    <div className="space-y-6">
+      <p className="text-sm text-ink-2">
+        <span className="font-bold text-ink">{countedBallots}</span>{' '}
+        bulletin(s) comptés,{' '}
+        <span className="font-bold text-ink">{excludedBallots}</span>{' '}
         exclu(s).
       </p>
-      <ol className="grid gap-3 md:grid-cols-2">
+      <ol className="ruled border-b border-b-rule">
         {results.data.results.map((result, index) => (
           <li key={result.playerId}>
             <ResultCard result={result} position={index + 1} />
@@ -350,17 +344,14 @@ function ResultCard({
   const inTop = position <= 20
   return (
     <div
-      className={cn(
-        'flex items-center gap-4 border-2 border-border bg-card p-3',
-        inTop ? 'shadow-md' : 'opacity-60',
-      )}
+      className={cn('flex items-center gap-4 py-3', !inTop && 'text-ink-3')}
     >
       <span
         className={cn(
-          'flex size-12 shrink-0 items-center justify-center border-2 border-border font-mono text-xl font-bold',
-          position === 1 && 'bg-primary text-primary-foreground',
-          position === 2 && 'bg-card',
-          position === 3 && 'bg-secondary text-secondary-foreground',
+          'flex size-12 shrink-0 items-center justify-center font-display text-xl',
+          position === 1 && 'bg-ink text-paper',
+          position === 2 && 'outline-1 -outline-offset-1 outline-rule-2',
+          position === 3 && 'bg-signal text-signal-ink',
         )}
       >
         {position}
@@ -373,22 +364,22 @@ function ResultCard({
       <div className="min-w-0 flex-1">
         <Link
           to={`/players/${result.playerId}`}
-          className="block truncate text-lg font-black hover:text-primary"
+          className="block truncate text-lg font-bold underline-offset-4 hover:underline"
         >
           {result.username}
         </Link>
-        <p className="truncate font-mono text-xs text-muted-foreground">
+        <p className="truncate text-xs text-ink-3">
           {Object.entries(result.pointsBreakdown)
             .sort(([a], [b]) => Number(b) - Number(a))
             .map(([points, count]) => `${points}pts×${count}`)
-            .join(' · ')}
+            .join(', ')}
         </p>
       </div>
       <div className="shrink-0 text-right">
-        <p className="font-mono text-2xl font-bold text-primary">
+        <p className="font-display text-figure leading-none">
           {result.points}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="mt-1 text-xs text-ink-3">
           {result.votes} vote{result.votes > 1 ? 's' : ''}
         </p>
       </div>
@@ -419,7 +410,7 @@ function BallotsAdmin() {
   const usernames = new Map(players.data?.map((p) => [p.id, p.username]))
 
   return (
-    <div className="overflow-x-auto border-2 border-border bg-card shadow-md">
+    <div className="overflow-x-auto border-t border-rule-2">
       <Table>
         <TableHeader>
           <TableRow>
@@ -435,12 +426,12 @@ function BallotsAdmin() {
               key={ballot.id}
               className={ballot.excluded ? 'opacity-50' : undefined}
             >
-              <TableCell className="font-semibold">
+              <TableCell className="font-bold">
                 <a
                   href={`https://osu.ppy.sh/users/${ballot.voterId}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="hover:text-primary"
+                  className="inline-flex items-center gap-2 underline-offset-4 hover:underline"
                 >
                   <CountryFlag countryCode={ballot.voterCountryCode} /> {ballot.voterUsername}
                 </a>
@@ -454,10 +445,11 @@ function BallotsAdmin() {
                     (entry) =>
                       `${entry.points} ${usernames.get(entry.playerId) ?? `#${entry.playerId}`}`,
                   )
-                  .join(' · ')}
+                  .join(', ')}
               </TableCell>
               <TableCell>
                 <Switch
+                  aria-label={`Compter le bulletin de ${ballot.voterUsername}`}
                   checked={!ballot.excluded}
                   onCheckedChange={(counted) =>
                     setExcluded.mutate({ id: ballot.id, excluded: !counted })
@@ -470,7 +462,7 @@ function BallotsAdmin() {
             <TableRow>
               <TableCell
                 colSpan={4}
-                className="py-8 text-center text-muted-foreground"
+                className="py-8 text-ink-3"
               >
                 Aucun bulletin pour l’instant.
               </TableCell>

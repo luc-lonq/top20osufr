@@ -10,10 +10,10 @@ export function ScoresPage() {
   })
 
   return (
-    <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-3xl font-black uppercase">Top plays 2026</h1>
-        <p className="text-muted-foreground">
+    <div className="space-y-8">
+      <div className="space-y-3">
+        <h1 className="text-page">Top plays 2026</h1>
+        <p className="text-ink-2">
           Les plays qui rapportent le plus de pp, réalisées en 2026 par les
           candidats.
         </p>
@@ -22,7 +22,7 @@ export function ScoresPage() {
       {error && <p className="text-destructive">{error.message}</p>}
       {isPending && (
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-ink-3">
             Récupération des plays de tous les joueurs, ça peut prendre
             quelques secondes…
           </p>
