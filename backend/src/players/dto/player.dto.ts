@@ -1,3 +1,62 @@
-export class PlayerDto {
-  name: string;
+import { LegacySnapshot } from '../../legacy/legacy.service';
+
+export interface PlayerDto {
+  id: number;
+  username: string;
+  countryCode: string;
+  avatarUrl: string;
+  globalRank: number | null;
+  countryRank: number | null;
+  pp: number;
+  yearPlayCount: number;
+  isRestricted: boolean;
+  eligible: boolean;
+  eligibilityOverridden: boolean;
+  adminNote: string;
+  updatedAt: Date;
+  // Whether the player can receive votes, and why not.
+  votable: boolean;
+  ineligibilityReasons: string[];
+  // Stats on January 1st 2026, to show the evolution over the year.
+  previous: Omit<LegacySnapshot, 'osuId' | 'username'> | null;
+}
+
+export interface ScoreDto {
+  id: number;
+  endedAt: string;
+  pp: number | null;
+  accuracy: number;
+  maxCombo: number;
+  rank: string;
+  mods: string[];
+  beatmap: {
+    id: number;
+    title: string;
+    artist: string;
+    version: string;
+    creator: string;
+    starRating: number;
+    coverUrl: string | null;
+  };
+}
+
+export interface PlayerScoresDto {
+  pinned: ScoreDto[];
+  best: ScoreDto[];
+}
+
+export interface AddPlayerDto {
+  // osu! user id or username.
+  user: string;
+}
+
+export interface ImportPlayersDto {
+  // How many players of the FR pp ranking to import.
+  count: number;
+}
+
+export interface UpdatePlayerDto {
+  // null hands eligibility back to the playcount rule.
+  eligible?: boolean | null;
+  adminNote?: string;
 }

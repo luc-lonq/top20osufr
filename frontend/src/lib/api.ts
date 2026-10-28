@@ -1,0 +1,166 @@
+export interface SessionUser {
+  id: number
+  username: string
+  countryCode: string
+  avatarUrl: string
+  playCount: number
+  isAdmin: boolean
+  canVote: boolean
+  voteBlockers: string[]
+}
+
+export interface Player {
+  id: number
+  username: string
+  countryCode: string
+  avatarUrl: string
+  globalRank: number | null
+  countryRank: number | null
+  pp: number
+  yearPlayCount: number
+  isRestricted: boolean
+  eligible: boolean
+  eligibilityOverridden: boolean
+  adminNote: string
+  updatedAt: string
+  votable: boolean
+  ineligibilityReasons: string[]
+  // Stats on January 1st 2026.
+  previous: {
+    globalRank: number | null
+    countryRank: number | null
+    pp: number | null
+    playCount: number | null
+  } | null
+}
+
+export interface Score {
+  id: number
+  endedAt: string
+  pp: number | null
+  accuracy: number
+  maxCombo: number
+  rank: string
+  mods: string[]
+  beatmap: {
+    id: number
+    title: string
+    artist: string
+    version: string
+    creator: string
+    starRating: number
+    coverUrl: string | null
+  }
+}
+
+export interface PlayerScores {
+  pinned: Score[]
+  best: Score[]
+}
+
+export interface PointTier {
+  points: number
+  slots: number
+}
+
+export interface BallotEntry {
+  playerId: number
+  points: number
+}
+
+export interface Ballot {
+  id: number
+  voterId: number
+  voterUsername: string
+  voterCountryCode: string
+  excluded: boolean
+  entries: BallotEntry[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Result {
+  playerId: number
+  username: string
+  avatarUrl: string
+  points: number
+  votes: number
+  pointsBreakdown: Record<number, number>
+}
+
+export interface Results {
+  countedBallots: number
+  excludedBallots: number
+  results: Result[]
+}
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => null)) as {
+      message?: string | string[]
+    } | null
+    const message = Array.isArray(body?.message)
+      ? body.message.join(' ')
+      : (body?.message ?? response.statusText)
+    throw new ApiError(response.status, message)
+  }
+  if (response.status === 204) {
+    return undefined as T
+  }
+  // Nest returns an empty 200 body for a null result.
+  const text = await response.text()
+  return (text ? JSON.parse(text) : null) as T
+}
+
+function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  return request<T>(path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
+export const LOGIN_URL = '/api/auth/login'
+
+export const api = {
+  me: () => request<SessionUser>('/auth/me'),
+  logout: () => send<void>('POST', '/auth/logout'),
+
+  players: () => request<Player[]>('/players'),
+  player: (id: number) => request<Player>(`/players/${id}`),
+  playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
+  addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
+  importPlayers: (count: number) =>
+    send<Player[]>('POST', '/players/import', { count }),
+  refreshPlayers: () => send<Player[]>('POST', '/players/refresh'),
+  // `eligible: null` hands eligibility back to the playcount rule.
+  updatePlayer: (
+    id: number,
+    update: { eligible?: boolean | null; adminNote?: string },
+  ) => send<Player>('PATCH', `/players/${id}`, update),
+  deletePlayer: (id: number) => send<void>('DELETE', `/players/${id}`),
+
+  tiers: () => request<PointTier[]>('/votes/tiers'),
+  myBallot: () => request<Ballot | null>('/votes/me'),
+  submitBallot: (entries: BallotEntry[]) =>
+    send<Ballot>('PUT', '/votes/me', { entries }),
+  ballots: () => request<Ballot[]>('/votes/ballots'),
+  setBallotExcluded: (id: number, excluded: boolean) =>
+    send<Ballot>('PATCH', `/votes/ballots/${id}`, { excluded }),
+  results: () => request<Results>('/votes/results'),
+}

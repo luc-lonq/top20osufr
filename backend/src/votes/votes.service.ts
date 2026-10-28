@@ -1,0 +1,162 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { SessionUser } from '../auth/session-user';
+import { POINT_TIERS } from '../common/vote-rules';
+import { PlayersService } from '../players/players.service';
+import { Ballot, BallotEntry } from './ballot.entity';
+import {
+  BallotDto,
+  BallotEntryDto,
+  ResultDto,
+  ResultsDto,
+} from './dto/vote.dto';
+
+@Injectable()
+export class VotesService {
+  constructor(
+    @InjectRepository(Ballot)
+    private readonly ballotsRepository: Repository<Ballot>,
+    private readonly playersService: PlayersService,
+  ) {}
+
+  async getBallot(voterId: number): Promise<BallotDto | null> {
+    const ballot = await this.ballotsRepository.findOneBy({ voterId });
+    return ballot && toDto(ballot);
+  }
+
+  // Creates the voter's ballot, or replaces it if they already voted.
+  async submitBallot(
+    voter: SessionUser,
+    entries: BallotEntryDto[],
+  ): Promise<BallotDto> {
+    if (!voter.canVote) {
+      throw new ForbiddenException(voter.voteBlockers.join(' '));
+    }
+    await this.validateEntries(entries);
+
+    const existing = await this.ballotsRepository.findOneBy({
+      voterId: voter.id,
+    });
+    if (existing) {
+      await this.ballotsRepository.remove(existing);
+    }
+    const ballot = await this.ballotsRepository.save(
+      this.ballotsRepository.create({
+        voterId: voter.id,
+        voterUsername: voter.username,
+        voterCountryCode: voter.countryCode,
+        entries: entries.map((entry) => ({
+          playerId: entry.playerId,
+          points: entry.points,
+        })),
+      }),
+    );
+    return toDto(ballot);
+  }
+
+  async getBallots(): Promise<BallotDto[]> {
+    const ballots = await this.ballotsRepository.find({
+      order: { createdAt: 'ASC' },
+    });
+    return ballots.map(toDto);
+  }
+
+  async setExcluded(id: number, excluded: boolean): Promise<BallotDto> {
+    const ballot = await this.ballotsRepository.findOneBy({ id });
+    if (!ballot) {
+      throw new NotFoundException(`Ballot with ID: ${id} not found`);
+    }
+    ballot.excluded = excluded;
+    return toDto(await this.ballotsRepository.save(ballot));
+  }
+
+  async getResults(): Promise<ResultsDto> {
+    const [ballots, players] = await Promise.all([
+      this.ballotsRepository.find(),
+      this.playersService.getPlayers(),
+    ]);
+    const counted = ballots.filter((ballot) => !ballot.excluded);
+    const playersById = new Map(players.map((p) => [p.id, p]));
+
+    const results = new Map<number, ResultDto>();
+    for (const entry of counted.flatMap((ballot) => ballot.entries)) {
+      const player = playersById.get(entry.playerId);
+      let result = results.get(entry.playerId);
+      if (!result) {
+        result = {
+          playerId: entry.playerId,
+          username: player?.username ?? `#${entry.playerId}`,
+          avatarUrl: player?.avatarUrl ?? '',
+          points: 0,
+          votes: 0,
+          pointsBreakdown: {},
+        };
+        results.set(entry.playerId, result);
+      }
+      result.points += entry.points;
+      result.votes += 1;
+      result.pointsBreakdown[entry.points] =
+        (result.pointsBreakdown[entry.points] ?? 0) + 1;
+    }
+
+    return {
+      countedBallots: counted.length,
+      excludedBallots: ballots.length - counted.length,
+      results: [...results.values()].sort(
+        (a, b) => b.points - a.points || b.votes - a.votes,
+      ),
+    };
+  }
+
+  private async validateEntries(entries: BallotEntryDto[]): Promise<void> {
+    if (!Array.isArray(entries)) {
+      throw new BadRequestException('entries must be an array');
+    }
+    const playerIds = entries.map((entry) => entry.playerId);
+    if (new Set(playerIds).size !== playerIds.length) {
+      throw new BadRequestException(
+        'Un joueur ne peut apparaître qu’une fois.',
+      );
+    }
+
+    const votable = await this.playersService.getVotablePlayerIds();
+    for (const entry of entries) {
+      if (!Number.isInteger(entry?.playerId) || !votable.has(entry.playerId)) {
+        throw new BadRequestException(
+          `Le joueur ${entry?.playerId} ne peut pas recevoir de vote.`,
+        );
+      }
+    }
+
+    for (const tier of POINT_TIERS) {
+      const count = entries.filter((e) => e.points === tier.points).length;
+      if (count < 1 || count > tier.slots) {
+        throw new BadRequestException(
+          `Le palier ${tier.points} points doit avoir entre 1 et ${tier.slots} joueur(s).`,
+        );
+      }
+    }
+    const validPoints = new Set(POINT_TIERS.map((tier) => tier.points));
+    if (entries.some((entry) => !validPoints.has(entry.points))) {
+      throw new BadRequestException('Valeur de points invalide.');
+    }
+  }
+}
+
+function toDto(ballot: Ballot): BallotDto {
+  return {
+    ...ballot,
+    entries: ballot.entries
+      .map((entry: BallotEntry) => ({
+        playerId: entry.playerId,
+        points: entry.points,
+      }))
+      .sort((a, b) => b.points - a.points),
+  };
+}

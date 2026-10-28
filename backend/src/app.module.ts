@@ -2,7 +2,10 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { LegacyModule } from './legacy/legacy.module';
 import { PlayersModule } from './players/players.module';
+import { VotesModule } from './votes/votes.module';
 
 @Module({
   imports: [
@@ -17,7 +20,10 @@ import { PlayersModule } from './players/players.module';
       // Auto-creates/updates tables from entities. Dev only: replace with migrations before prod.
       synchronize: true,
     }),
+    AuthModule,
+    LegacyModule,
     PlayersModule,
+    VotesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
