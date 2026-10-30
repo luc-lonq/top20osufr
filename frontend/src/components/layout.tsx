@@ -1,7 +1,7 @@
 import { MoonIcon, SignOutIcon, SunIcon } from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTheme } from 'next-themes'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useLocation } from 'react-router'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/hooks/use-session'
@@ -14,6 +14,8 @@ export function Layout() {
   const queryClient = useQueryClient()
   const { resolvedTheme, setTheme } = useTheme()
   const sync = useSyncStatus()
+  // The vote page is a full-screen tool on desktop: no page scroll.
+  const fullScreen = useLocation().pathname === '/vote'
 
   async function logout() {
     await api.logout()
@@ -29,7 +31,7 @@ export function Layout() {
   ]
 
   return (
-    <div className="flex min-h-svh flex-col">
+    <div className={cn('flex min-h-svh flex-col', fullScreen && 'lg:h-svh')}>
       {/* Stays on screen: the brand stripe and the nav. */}
       <div className="sticky top-0 z-40 bg-paper">
         {/* The brand: bleu, blanc, rouge. */}
@@ -104,14 +106,20 @@ export function Layout() {
           </div>
         </header>
       </div>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
+      <main
+        className={cn(
+          'mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6',
+          fullScreen && 'lg:flex lg:min-h-0 lg:flex-col lg:pt-5 lg:pb-0',
+        )}
+      >
         <Outlet />
       </main>
-      <footer className="border-t border-rule-2">
+      <footer
+        className={cn('border-t border-rule-2', fullScreen && 'lg:hidden')}
+      >
         <div className="mx-auto max-w-6xl space-y-1 px-4 py-5 text-sm text-ink-3 sm:px-6">
           <p>
-            Vote communautaire du top 20 des joueurs osu! français, saison
-            2026.
+            Vote communautaire du top 20 des joueurs osu! français, saison 2026.
           </p>
           {sync.label && <p>{sync.label}</p>}
         </div>

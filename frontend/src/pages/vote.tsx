@@ -41,6 +41,13 @@ type Placements = Record<number, number[]>
 
 const POOL_ID = 'pool'
 const tierDropId = (points: number) => `tier:${points}`
+const PLACED_PREFIX = 'placed:'
+
+// A placed player, as a drop target.
+interface PlacedData {
+  playerId: number
+  points: number
+}
 
 // Where a dragged player comes from: the pool or a tier (its points).
 interface DragData {
@@ -50,9 +57,14 @@ interface DragData {
 
 // Pointer position first (precise with big drop zones), falls back to
 // rectangle overlap for keyboard dragging.
+// A placed player under the pointer wins over the tier around it, so a
+// drop on a player targets that player. The dragged player is ignored.
 const collisionDetection: CollisionDetection = (args) => {
-  const hits = pointerWithin(args)
-  return hits.length > 0 ? hits : rectIntersection(args)
+  const self = `${PLACED_PREFIX}${(args.active.data.current as DragData).playerId}`
+  const pointer = pointerWithin(args).filter((hit) => hit.id !== self)
+  const hits = pointer.length > 0 ? pointer : rectIntersection(args)
+  const onPlayer = hits.filter((hit) => String(hit.id).startsWith(PLACED_PREFIX))
+  return onPlayer.length > 0 ? onPlayer : hits.filter((hit) => hit.id !== self)
 }
 
 export function VotePage() {
@@ -196,11 +208,40 @@ function BallotEditor({
     setDragged(playersById.get(data.playerId) ?? null)
   }
 
+  // Dropped on a placed player: from the list it takes that player's place
+  // (who goes back to the list); from a place, the two swap.
+  function dropOnPlayer(data: DragData, target: PlacedData) {
+    if (target.playerId === data.playerId) {
+      return
+    }
+    setPlacements((current) => {
+      const next: Placements = { ...current }
+      next[target.points] = current[target.points].map((id) =>
+        id === target.playerId ? data.playerId : id,
+      )
+      if (data.from !== POOL_ID) {
+        const from = data.from
+        // Same tier: read the list already holding the dragged player twice.
+        next[from] = next[from].map((id, index) =>
+          id === data.playerId &&
+          current[from][index] === data.playerId
+            ? target.playerId
+            : id,
+        )
+      }
+      return next
+    })
+  }
+
   function onDragEnd(event: DragEndEvent) {
     setDragged(null)
     const data = event.active.data.current as DragData
     const overId = event.over?.id
     if (!overId) {
+      return
+    }
+    if (String(overId).startsWith(PLACED_PREFIX)) {
+      dropOnPlayer(data, event.over?.data.current as PlacedData)
       return
     }
     if (overId === POOL_ID) {
@@ -216,7 +257,9 @@ function BallotEditor({
       return
     }
     if (data.from === POOL_ID) {
-      toast.error(`Le palier ${points} pts est complet.`)
+      toast.error(
+        `Le palier ${points} pts est complet : dépose sur un joueur pour le remplacer.`,
+      )
       return
     }
     // Full tier, dragged from another tier: swap with its last player.
@@ -242,13 +285,13 @@ function BallotEditor({
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragged(null)}
     >
-      <div className="space-y-8 pb-28">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-          <div className="space-y-3">
+      <div className="flex flex-col gap-5 pb-24 lg:min-h-0 lg:flex-1 lg:pb-0">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
+          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <h1 className="text-page">Ton vote</h1>
             <p className="text-ink-2">
-              Glisse les joueurs sur les places. Les 20
-              places doivent être remplies.
+              Glisse les joueurs sur les places. Les 20 places doivent être
+              remplies.
             </p>
           </div>
           {existing && (
@@ -261,8 +304,8 @@ function BallotEditor({
           )}
         </div>
 
-        <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="ruled border-b border-b-rule">
+        <div className="grid items-start gap-x-6 gap-y-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
+          <div className="grid items-start gap-3 sm:grid-cols-2 lg:max-h-full lg:overflow-y-auto xl:grid-cols-3">
             {tiers.map((tier) => (
               <TierZone
                 key={tier.points}
@@ -278,7 +321,7 @@ function BallotEditor({
 
           <DropZone
             id={POOL_ID}
-            className="well order-first space-y-3 p-3 lg:sticky lg:top-24 lg:order-none"
+            className="well order-first space-y-3 p-3 lg:order-none lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:space-y-0 lg:gap-3"
             activeClassName="bg-paper-3"
           >
             <div className="flex items-baseline justify-between gap-3">
@@ -294,7 +337,7 @@ function BallotEditor({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <ul className="max-h-[50svh] space-y-1.5 overflow-y-auto pr-1 lg:max-h-[calc(100svh-12rem)]">
+            <ul className="max-h-[40svh] space-y-1.5 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
               {pool.map((player) => (
                 <li key={player.id}>
                   <DraggablePlayer player={player} from={POOL_ID}>
@@ -313,8 +356,9 @@ function BallotEditor({
           </DropZone>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-[200] border-t border-rule-2 bg-paper">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
+        {/* Fixed on phones; on desktop the last row of the screen. */}
+        <div className="fixed inset-x-0 bottom-0 z-[200] border-t border-rule-2 bg-paper lg:static lg:z-auto">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-0">
             <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
               <span>
                 <span className="font-display text-xl">
@@ -362,14 +406,16 @@ function TierZone({
   return (
     <DropZone
       id={tierDropId(tier.points)}
-      className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]"
-      activeClassName={full ? 'bg-paper-3' : 'bg-paper-2'}
+      className="space-y-2 border-t border-rule-2 bg-paper-2 p-2.5"
+      activeClassName={full ? 'bg-paper-3' : 'bg-paper-3 outline-2 outline-signal'}
     >
-      <p className="pt-2 font-display text-figure leading-none">
-        {tier.points}
-        <span className="ml-1 font-sans text-sm font-bold">pts</span>
-      </p>
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="flex items-baseline justify-between gap-2 px-0.5">
+        <p className="font-display text-xl leading-none">
+          {tier.points}
+          <span className="ml-1 font-sans text-sm font-bold">pts</span>
+        </p>
+      </div>
+      <div className="grid gap-3">
         {players.map((player, index) => (
           <DraggablePlayer key={player.id} player={player} from={tier.points}>
             <PlayerChip
@@ -382,7 +428,7 @@ function TierZone({
         {Array.from({ length: tier.slots - players.length }, (_, i) => (
           <div
             key={i}
-            className="flex h-12 items-center gap-3 px-2 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
+            className="flex h-10 items-center gap-2 px-1.5 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
           >
             <PlaceNumber place={firstPlace + players.length + i} />
             Dépose un joueur
@@ -395,7 +441,7 @@ function TierZone({
 
 function PlaceNumber({ place }: { place: number }) {
   return (
-    <span className="w-7 shrink-0 text-center font-display text-lg leading-none text-ink-3">
+    <span className="w-6 shrink-0 text-center font-display text-base leading-none text-ink-3">
       {place}
       <span className="sr-only">{place === 1 ? 're' : 'e'} place</span>
     </span>
@@ -437,12 +483,28 @@ function DraggablePlayer({
     id: `player:${player.id}`,
     data: { playerId: player.id, from } satisfies DragData,
   })
+  // A placed player is also a drop target, to swap or replace it.
+  const drop = useDroppable({
+    id: `${PLACED_PREFIX}${player.id}`,
+    data:
+      from === POOL_ID
+        ? undefined
+        : ({ playerId: player.id, points: from } satisfies PlacedData),
+    disabled: from === POOL_ID,
+  })
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node)
+        drop.setNodeRef(node)
+      }}
       {...attributes}
       {...listeners}
-      className={cn('touch-none', isDragging && 'opacity-30')}
+      className={cn(
+        'touch-none',
+        isDragging && 'opacity-30',
+        drop.isOver && 'outline-2 outline-offset-1 outline-signal',
+      )}
     >
       {children}
     </div>
@@ -468,7 +530,7 @@ function PlayerChip({
     <div
       onClick={onClick}
       className={cn(
-        'flex h-12 cursor-grab items-center gap-2 border border-rule-2 bg-paper px-2 transition-colors select-none',
+        'flex h-10 cursor-grab items-center gap-2 border border-rule-2 bg-paper px-1.5 transition-colors select-none',
         lifted &&
           'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
         onClick && 'hover:bg-paper-3',
@@ -479,7 +541,7 @@ function PlayerChip({
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}
-        className="size-8 shrink-0"
+        className="size-7 shrink-0"
       />
       <div className="min-w-0 flex-1 leading-tight">
         <p className="truncate text-sm font-bold">{player.username}</p>
