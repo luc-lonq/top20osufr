@@ -74,6 +74,15 @@ export interface PlayerScoresDto {
   best: ScoreDto[];
 }
 
+export interface SyncStatusDto {
+  lastSyncAt: Date | null;
+  // When the data freezes for the vote, and when it actually did.
+  freezeAt: Date;
+  frozenAt: Date | null;
+  // True from freezeAt on: no more updates (the final sync may still run).
+  frozen: boolean;
+}
+
 export interface AddPlayerDto {
   // osu! user id or username.
   user: string;

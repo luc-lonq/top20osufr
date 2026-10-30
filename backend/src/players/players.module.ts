@@ -5,17 +5,20 @@ import { OsuApiModule } from '../osu-api/osu-api.module';
 import { PlayersController } from './players.controller';
 import { PlayersService } from './players.service';
 import { ScoresController } from './scores.controller';
+import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
+import { SnapshotService } from './snapshot.service';
 import { StarRating } from './star-rating.entity';
+import { SyncState } from './sync-state.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Player, StarRating]),
+    TypeOrmModule.forFeature([Player, PlayerScores, StarRating, SyncState]),
     OsuApiModule,
     LegacyModule,
   ],
   controllers: [PlayersController, ScoresController],
-  providers: [PlayersService],
+  providers: [PlayersService, SnapshotService],
   exports: [PlayersService],
 })
 export class PlayersModule {}

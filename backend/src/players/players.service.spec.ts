@@ -1,10 +1,15 @@
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
+import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
+import { DATA_FREEZE_AT } from '../common/vote-rules';
 import { PlayersService } from './players.service';
+import { SnapshotService } from './snapshot.service';
+import { SyncState } from './sync-state.entity';
 
 function osuUser(yearPlayCount: number): OsuUser {
   return {
@@ -56,6 +61,9 @@ function osuScore(
 describe('PlayersService', () => {
   let service: PlayersService;
   let stored: Player | null;
+  let scoreRows: Map<number, PlayerScores>;
+  let syncState: SyncState | null;
+  const snapshotService = { exportPlayers: jest.fn() };
   const osuApi = {
     getUser: jest.fn(),
     getUserScores: jest.fn(),
@@ -64,7 +72,14 @@ describe('PlayersService', () => {
 
   beforeEach(async () => {
     stored = null;
+    scoreRows = new Map();
+    syncState = null;
+    snapshotService.exportPlayers
+      .mockReset()
+      .mockReturnValue('snapshots/players-2026-12-31.sqlite');
+    osuApi.getUserScores.mockReset().mockResolvedValue([]);
     const repository = {
+      count: () => Promise.resolve(stored ? 1 : 0),
       find: () => Promise.resolve(stored ? [{ ...stored }] : []),
       findOneBy: () => Promise.resolve(stored && { ...stored }),
       create: (player: Partial<Player>) => ({ ...player }) as Player,
@@ -78,12 +93,37 @@ describe('PlayersService', () => {
         PlayersService,
         { provide: getRepositoryToken(Player), useValue: repository },
         {
+          provide: getRepositoryToken(PlayerScores),
+          useValue: {
+            find: () => Promise.resolve([...scoreRows.values()]),
+            findOneBy: ({ playerId }: { playerId: number }) =>
+              Promise.resolve(scoreRows.get(playerId) ?? null),
+            existsBy: ({ playerId }: { playerId: number }) =>
+              Promise.resolve(scoreRows.has(playerId)),
+            save: (row: PlayerScores) => {
+              scoreRows.set(row.playerId, row);
+              return Promise.resolve(row);
+            },
+          },
+        },
+        {
           provide: getRepositoryToken(StarRating),
           useValue: {
             findOneBy: () => Promise.resolve(null),
             save: (row: StarRating) => Promise.resolve(row),
           },
         },
+        {
+          provide: getRepositoryToken(SyncState),
+          useValue: {
+            findOneBy: () => Promise.resolve(syncState && { ...syncState }),
+            save: (row: SyncState) => {
+              syncState = { ...row };
+              return Promise.resolve(row);
+            },
+          },
+        },
+        { provide: SnapshotService, useValue: snapshotService },
         { provide: OsuApiService, useValue: osuApi },
         {
           provide: LegacyService,
@@ -128,9 +168,8 @@ describe('PlayersService', () => {
     expect(player.votable).toBe(false);
   });
 
-  it('ranks the plays of the vote year by pp', async () => {
+  it('ranks the plays of the vote year by pp after a sync', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
-    await service.addPlayer('1');
     osuApi.getUserScores.mockImplementation((_id: number, type: string) =>
       Promise.resolve(
         type === 'best'
@@ -142,6 +181,8 @@ describe('PlayersService', () => {
           : [],
       ),
     );
+    await service.addPlayer('1');
+    await service.syncAll();
     const scores = await service.getTopScores();
     expect(scores.map((score) => score.id)).toEqual([3, 2]);
     expect(scores[0].player).toMatchObject({ id: 1 });
@@ -149,10 +190,10 @@ describe('PlayersService', () => {
 
   it('gives hit counts and the map max combo', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
-    await service.addPlayer('1');
     osuApi.getUserScores.mockResolvedValue([
       osuScore(1, 500, '2026-02-01T10:00:00Z'),
     ]);
+    await service.addPlayer('1');
     const { best } = await service.getScores(1);
     expect(best[0]).toMatchObject({
       count300: 900,
@@ -165,7 +206,6 @@ describe('PlayersService', () => {
 
   it('fetches the star rating once per map and mods, only for mods that change it', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
-    await service.addPlayer('1');
     osuApi.getBeatmapAttributes.mockClear();
     osuApi.getBeatmapAttributes.mockResolvedValue({
       star_rating: 8.5,
@@ -181,6 +221,7 @@ describe('PlayersService', () => {
           : [osuScore(1, 500, '2026-02-01T10:00:00Z', ['DT', 'HD'])],
       ),
     );
+    await service.addPlayer('1');
     const { best, pinned } = await service.getScores(1);
     expect(best.map((score) => score.beatmap.starRating)).toEqual([8.5, 6]);
     expect(pinned[0].beatmap.starRating).toBe(8.5);
@@ -189,5 +230,50 @@ describe('PlayersService', () => {
       { acronym: 'DT' },
       { acronym: 'HD' },
     ]);
+  });
+
+  it('serves stored plays without calling the osu! API', async () => {
+    osuApi.getUser.mockResolvedValue(osuUser(6_000));
+    osuApi.getUserScores.mockResolvedValue([
+      osuScore(1, 500, '2026-02-01T10:00:00Z'),
+    ]);
+    await service.addPlayer('1');
+    await service.getScores(1);
+    osuApi.getUserScores.mockClear();
+    const { best } = await service.getScores(1);
+    expect(best).toHaveLength(1);
+    expect(osuApi.getUserScores).not.toHaveBeenCalled();
+  });
+
+  describe('at the freeze', () => {
+    afterEach(() => jest.restoreAllMocks());
+
+    const freezeTime = () =>
+      jest.spyOn(Date, 'now').mockReturnValue(DATA_FREEZE_AT.getTime());
+
+    it('refuses to add or refresh players', async () => {
+      freezeTime();
+      await expect(service.addPlayer('1')).rejects.toThrow(ConflictException);
+      await expect(service.refreshAll()).rejects.toThrow(ConflictException);
+    });
+
+    it('runs one final sync, writes the snapshot, then never syncs again', async () => {
+      osuApi.getUser.mockResolvedValue(osuUser(6_000));
+      await service.addPlayer('1');
+      osuApi.getUser.mockClear();
+      osuApi.getUserScores.mockClear();
+
+      freezeTime();
+      await service.tick();
+      expect(osuApi.getUser).toHaveBeenCalledTimes(1);
+      expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
+      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+
+      await service.tick();
+      await service.syncAll();
+      expect(osuApi.getUser).toHaveBeenCalledTimes(1);
+      expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
+      expect((await service.getSyncStatus()).frozenAt).toBeInstanceOf(Date);
+    });
   });
 });

@@ -18,7 +18,7 @@ export function Delta({
   }
   const rounded = Math.round(value)
   if (rounded === 0) {
-    return <span className={cn('text-xs text-ink-3', className)}>stable</span>
+    return <span className={cn('text-xs text-ink-3', className)}>=</span>
   }
   const up = rounded > 0
   return (

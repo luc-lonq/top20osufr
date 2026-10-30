@@ -152,7 +152,7 @@ function ScoreRow({
 
         <div className="md:text-right">
           {score.pp === null ? (
-            <p className="text-sm text-ink-3">Sans pp</p>
+            <p className="text-sm text-ink-3">Pas ranked</p>
           ) : (
             <p className="text-2xl leading-none font-semibold">
               {formatNumber(score.pp)}

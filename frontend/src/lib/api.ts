@@ -38,6 +38,15 @@ export interface Player {
   previousTopRank: number | null
 }
 
+// When the osu! data was last synced, and its freeze for the vote.
+export interface SyncStatus {
+  lastSyncAt: string | null
+  freezeAt: string
+  frozenAt: string | null
+  // True from freezeAt on: no more updates.
+  frozen: boolean
+}
+
 // One place of the 2025 top 20.
 export interface PreviousTopEntry {
   rank: number
@@ -173,6 +182,7 @@ export const api = {
   player: (id: number) => request<Player>(`/players/${id}`),
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
   topScores: () => request<TopScore[]>('/scores'),
+  syncStatus: () => request<SyncStatus>('/players/sync-status'),
   previousTop: () => request<PreviousTopEntry[]>('/players/previous-top'),
   addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
   importPlayers: (count: number) =>

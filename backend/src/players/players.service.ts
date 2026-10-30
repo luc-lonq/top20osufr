@@ -1,13 +1,19 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
   OnApplicationBootstrap,
+  OnModuleDestroy,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { PREVIOUS_TOP_20, previousTopRank } from '../common/previous-top';
-import { MIN_CANDIDATE_YEAR_PLAYCOUNT, VOTE_YEAR } from '../common/vote-rules';
+import {
+  DATA_FREEZE_AT,
+  MIN_CANDIDATE_YEAR_PLAYCOUNT,
+  VOTE_YEAR,
+} from '../common/vote-rules';
 import { LegacyService } from '../legacy/legacy.service';
 import {
   OsuApiService,
@@ -20,17 +26,25 @@ import {
   PlayerScoresDto,
   PreviousTopEntryDto,
   ScoreDto,
+  SyncStatusDto,
   TopScoreDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
+import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
+import { SnapshotService } from './snapshot.service';
 import { StarRating } from './star-rating.entity';
+import { SyncState } from './sync-state.entity';
 
-const SCORES_CACHE_TTL_MS = 30 * 60 * 1000;
 const RANKING_PAGE_SIZE = 50;
 const TOP_SCORES_LIMIT = 200;
-// Players whose plays are fetched at the same time for the top plays.
-const TOP_SCORES_CONCURRENCY = 3;
+// How often every player's stats and plays are re-fetched from osu!.
+const SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Players synced at the same time (each sync is 3+ API calls).
+const SYNC_CONCURRENCY = 2;
+// How often the scheduler checks whether a sync or the freeze is due.
+const SCHEDULER_TICK_MS = 60 * 1000;
+const SYNC_STATE_ID = 'main';
 // Mods that change a map's star rating (HD does since the 2025 rework;
 // CL, NF, SD, PF... do not).
 const STAR_RATING_MODS = new Set([
@@ -48,24 +62,29 @@ const STAR_RATING_MODS = new Set([
 ]);
 
 @Injectable()
-export class PlayersService implements OnApplicationBootstrap {
+export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(PlayersService.name);
-  private readonly scoresCache = new Map<
-    number,
-    { scores: PlayerScoresDto; expiresAt: number }
-  >();
-  // Best plays of all players; served even once stale while a rebuild
-  // runs in the background.
-  private topScores?: { scores: TopScoreDto[]; builtAt: number };
-  private topScoresBuild?: Promise<TopScoreDto[]>;
+  private syncTimer?: NodeJS.Timeout;
+  // The full sync in progress, if any.
+  private syncing?: Promise<void>;
+  // Per-player plays fetches in progress, shared by concurrent callers.
+  private readonly scoreSyncs = new Map<number, Promise<PlayerScoresDto>>();
+  // Best plays of all players, built from the stored rows; dropped
+  // whenever plays change.
+  private topScores?: TopScoreDto[];
   // Star rating per beatmap and mods, in front of the star_ratings table.
   private readonly starRatings = new Map<string, Promise<number | null>>();
 
   constructor(
     @InjectRepository(Player)
     private readonly playersRepository: Repository<Player>,
+    @InjectRepository(PlayerScores)
+    private readonly scoresRepository: Repository<PlayerScores>,
     @InjectRepository(StarRating)
     private readonly starRatingsRepository: Repository<StarRating>,
+    @InjectRepository(SyncState)
+    private readonly syncStateRepository: Repository<SyncState>,
+    private readonly snapshotService: SnapshotService,
     private readonly osuApi: OsuApiService,
     private readonly legacyService: LegacyService,
   ) {}
@@ -109,48 +128,158 @@ export class PlayersService implements OnApplicationBootstrap {
     );
   }
 
-  // Builds the top plays at startup so the first visitor does not wait.
+  // Checks every minute whether a sync is due, or the freeze.
   onApplicationBootstrap(): void {
-    void this.rebuildTopScores();
+    this.syncTimer = setInterval(() => void this.tick(), SCHEDULER_TICK_MS);
+    this.syncTimer.unref();
+    void this.tick();
   }
 
-  // Best pp plays of the vote year across all players.
+  onModuleDestroy(): void {
+    clearInterval(this.syncTimer);
+  }
+
+  // True from DATA_FREEZE_AT: the osu! data no longer changes.
+  isFrozen(): boolean {
+    return Date.now() >= DATA_FREEZE_AT.getTime();
+  }
+
+  async getSyncStatus(): Promise<SyncStatusDto> {
+    const state = await this.loadSyncState();
+    return {
+      lastSyncAt: state.lastSyncAt,
+      freezeAt: DATA_FREEZE_AT,
+      frozenAt: state.frozenAt,
+      frozen: this.isFrozen(),
+    };
+  }
+
+  async tick(): Promise<void> {
+    if (this.syncing) {
+      return;
+    }
+    try {
+      const state = await this.loadSyncState();
+      if (state.frozenAt) {
+        return;
+      }
+      if (this.isFrozen()) {
+        await this.freeze();
+      } else if (await this.isSyncDue(state)) {
+        await this.syncAll();
+      }
+    } catch (error) {
+      this.logger.error(`Scheduled sync failed: ${String(error)}`);
+    }
+  }
+
+  // Re-fetches every player's profile stats and plays together. One sync at
+  // a time, and none once the data is frozen.
+  syncAll(): Promise<void> {
+    if (this.isFrozen()) {
+      return Promise.resolve();
+    }
+    return this.runExclusive(() => this.runSync());
+  }
+
+  // The final sync at the freeze, then the snapshot for next year.
+  freeze(): Promise<void> {
+    return this.runExclusive(async () => {
+      const state = await this.loadSyncState();
+      if (state.frozenAt) {
+        return;
+      }
+      this.logger.log('Freezing the osu! data for the vote: final sync');
+      await this.runSync();
+      const frozenAt = new Date();
+      const players = await this.playersRepository.find();
+      const snapshotPath = this.snapshotService.exportPlayers(
+        players,
+        `${VOTE_YEAR + 1}-01-01`,
+      );
+      await this.syncStateRepository.save({
+        ...state,
+        frozenAt,
+        snapshotPath,
+      });
+      this.logger.log(`Data frozen; snapshot written to ${snapshotPath}`);
+    });
+  }
+
+  private runExclusive(task: () => Promise<void>): Promise<void> {
+    this.syncing ??= task().finally(() => {
+      this.syncing = undefined;
+    });
+    return this.syncing;
+  }
+
+  private async loadSyncState(): Promise<SyncState> {
+    return (
+      (await this.syncStateRepository.findOneBy({ id: SYNC_STATE_ID })) ?? {
+        id: SYNC_STATE_ID,
+        lastSyncAt: null,
+        frozenAt: null,
+        snapshotPath: null,
+      }
+    );
+  }
+
+  private assertNotFrozen(): void {
+    if (this.isFrozen()) {
+      throw new ConflictException(
+        'Les données osu! sont figées depuis l’ouverture du vote.',
+      );
+    }
+  }
+
+  // Best pp plays of the vote year across all players, from the database.
   async getTopScores(): Promise<TopScoreDto[]> {
-    if (!this.topScores) {
-      return this.rebuildTopScores();
+    if (this.topScores) {
+      return this.topScores;
     }
-    if (Date.now() - this.topScores.builtAt > SCORES_CACHE_TTL_MS) {
-      void this.rebuildTopScores();
+    const [players, rows] = await Promise.all([
+      this.playersRepository.find(),
+      this.scoresRepository.find(),
+    ]);
+    const byId = new Map(players.map((player) => [player.id, player]));
+    const scores: TopScoreDto[] = [];
+    for (const row of rows) {
+      const player = byId.get(row.playerId);
+      if (!player) {
+        continue;
+      }
+      const summary = {
+        id: player.id,
+        username: player.username,
+        avatarUrl: player.avatarUrl,
+        countryCode: player.countryCode,
+      };
+      scores.push(...row.best.map((score) => ({ ...score, player: summary })));
     }
-    return this.topScores.scores;
+    this.topScores = scores
+      .sort((a, b) => (b.pp ?? 0) - (a.pp ?? 0))
+      .slice(0, TOP_SCORES_LIMIT);
+    return this.topScores;
   }
 
-  // Pinned and top pp plays set during the vote year.
+  // Pinned and top pp plays set during the vote year, as of the last sync.
+  // A player never synced yet (just added) is fetched once, here.
   async getScores(id: number): Promise<PlayerScoresDto> {
     await this.findPlayer(id);
-    const cached = this.scoresCache.get(id);
-    if (cached && Date.now() < cached.expiresAt) {
-      return cached.scores;
+    const row = await this.scoresRepository.findOneBy({ playerId: id });
+    if (row) {
+      return { pinned: row.pinned, best: row.best };
     }
-
-    const [pinned, best] = await Promise.all([
-      this.osuApi.getUserScores(id, 'pinned'),
-      this.osuApi.getUserScores(id, 'best'),
-    ]);
-    const [pinnedDtos, bestDtos] = await Promise.all([
-      this.toScoreDtos(pinned.filter(isFromVoteYear)),
-      this.toScoreDtos(best.filter(isFromVoteYear)),
-    ]);
-    const scores = { pinned: pinnedDtos, best: bestDtos };
-    this.scoresCache.set(id, {
-      scores,
-      expiresAt: Date.now() + SCORES_CACHE_TTL_MS,
-    });
-    return scores;
+    if (this.isFrozen()) {
+      return { pinned: [], best: [] };
+    }
+    return this.syncScores(id);
   }
 
   // Adds a player by osu! id or username, or refreshes it if already there.
+  // A new player's plays are fetched in the background.
   async addPlayer(user: string): Promise<PlayerDto> {
+    this.assertNotFrozen();
     const osuUser = await this.osuApi.getUser(
       /^\d+$/.test(user) ? Number(user) : `@${user}`,
     );
@@ -160,12 +289,20 @@ export class PlayersService implements OnApplicationBootstrap {
         await this.playersRepository.findOneBy({ id: osuUser.id }),
       ),
     );
+    if (!(await this.scoresRepository.existsBy({ playerId: player.id }))) {
+      this.syncScores(player.id).catch((error: unknown) =>
+        this.logger.warn(
+          `Could not fetch the plays of ${player.username}: ${String(error)}`,
+        ),
+      );
+    }
     return this.toDto(player);
   }
 
   // Imports the top `count` players of the FR pp ranking. Players that are
   // already in the list keep their admin settings.
   async importFromRanking(count: number): Promise<PlayerDto[]> {
+    this.assertNotFrozen();
     const imported: PlayerDto[] = [];
     const pages = Math.ceil(count / RANKING_PAGE_SIZE);
     for (let page = 1; page <= pages; page++) {
@@ -180,14 +317,10 @@ export class PlayersService implements OnApplicationBootstrap {
     return imported;
   }
 
-  // Re-fetches every player's stats from the osu! API.
+  // Admin: syncs everyone now instead of waiting for the next run.
   async refreshAll(): Promise<PlayerDto[]> {
-    const players = await this.playersRepository.find();
-    for (const player of players) {
-      await this.refresh(player);
-    }
-    this.scoresCache.clear();
-    void this.rebuildTopScores();
+    this.assertNotFrozen();
+    await this.syncAll();
     return this.getPlayers();
   }
 
@@ -206,52 +339,87 @@ export class PlayersService implements OnApplicationBootstrap {
     return this.toDto(await this.playersRepository.save(player));
   }
 
-  // One rebuild at a time; callers share it.
-  private rebuildTopScores(): Promise<TopScoreDto[]> {
-    this.topScoresBuild ??= this.buildTopScores().finally(() => {
-      this.topScoresBuild = undefined;
-    });
-    return this.topScoresBuild;
-  }
-
-  private async buildTopScores(): Promise<TopScoreDto[]> {
-    const queue = await this.playersRepository.find();
-    const scores: TopScoreDto[] = [];
-    const worker = async () => {
-      for (let player = queue.pop(); player; player = queue.pop()) {
-        try {
-          const { best } = await this.getScores(player.id);
-          const summary = {
-            id: player.id,
-            username: player.username,
-            avatarUrl: player.avatarUrl,
-            countryCode: player.countryCode,
-          };
-          scores.push(...best.map((score) => ({ ...score, player: summary })));
-        } catch (error) {
-          // One failing player shouldn't hide everyone else's plays.
-          this.logger.warn(
-            `Could not fetch scores of ${player.username}: ${String(error)}`,
-          );
-        }
-      }
-    };
-    await Promise.all(
-      Array.from({ length: TOP_SCORES_CONCURRENCY }, () => worker()),
-    );
-
-    const top = scores
-      .sort((a, b) => (b.pp ?? 0) - (a.pp ?? 0))
-      .slice(0, TOP_SCORES_LIMIT);
-    this.topScores = { scores: top, builtAt: Date.now() };
-    return top;
-  }
-
   async deletePlayer(id: number): Promise<void> {
     const result = await this.playersRepository.delete(id);
     if (!result.affected) {
       throw new NotFoundException(`Player with ID: ${id} not found`);
     }
+    await this.scoresRepository.delete({ playerId: id });
+    this.topScores = undefined;
+  }
+
+  // Due when the last sync is older than the interval, or a player has
+  // never been synced.
+  private async isSyncDue(state: SyncState): Promise<boolean> {
+    const [players, synced] = await Promise.all([
+      this.playersRepository.count(),
+      this.scoresRepository.count(),
+    ]);
+    if (players === 0) {
+      return false;
+    }
+    return (
+      synced < players ||
+      !state.lastSyncAt ||
+      Date.now() - state.lastSyncAt.getTime() > SYNC_INTERVAL_MS
+    );
+  }
+
+  private async runSync(): Promise<void> {
+    const started = Date.now();
+    const queue = await this.playersRepository.find();
+    const total = queue.length;
+    let failed = 0;
+    const worker = async () => {
+      for (let player = queue.pop(); player; player = queue.pop()) {
+        try {
+          await this.refresh(player);
+          await this.syncScores(player.id);
+        } catch (error) {
+          // One failing player shouldn't stop the others.
+          failed++;
+          this.logger.warn(
+            `Could not sync ${player.username}: ${String(error)}`,
+          );
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: SYNC_CONCURRENCY }, () => worker()));
+    await this.syncStateRepository.save({
+      ...(await this.loadSyncState()),
+      lastSyncAt: new Date(),
+    });
+    this.logger.log(
+      `Synced ${total - failed}/${total} players in ${Math.round((Date.now() - started) / 1000)}s`,
+    );
+  }
+
+  // Fetches one player's plays and stores them.
+  private syncScores(id: number): Promise<PlayerScoresDto> {
+    let sync = this.scoreSyncs.get(id);
+    if (!sync) {
+      sync = this.fetchScores(id).finally(() => this.scoreSyncs.delete(id));
+      this.scoreSyncs.set(id, sync);
+    }
+    return sync;
+  }
+
+  private async fetchScores(id: number): Promise<PlayerScoresDto> {
+    const [pinned, best] = await Promise.all([
+      this.osuApi.getUserScores(id, 'pinned'),
+      this.osuApi.getUserScores(id, 'best'),
+    ]);
+    const scores = {
+      pinned: await this.toScoreDtos(pinned.filter(isFromVoteYear)),
+      best: await this.toScoreDtos(best.filter(isFromVoteYear)),
+    };
+    await this.scoresRepository.save({
+      playerId: id,
+      ...scores,
+      syncedAt: new Date(),
+    });
+    this.topScores = undefined;
+    return scores;
   }
 
   private toScoreDtos(scores: OsuScore[]): Promise<ScoreDto[]> {
@@ -350,6 +518,7 @@ export class PlayersService implements OnApplicationBootstrap {
       globalRank: osuUser.statistics.global_rank,
       countryRank: osuUser.statistics.country_rank,
       pp: osuUser.statistics.pp,
+      playCount: osuUser.statistics.play_count,
       yearPlayCount: (osuUser.monthly_playcounts ?? [])
         .filter((month) => month.start_date.startsWith(`${VOTE_YEAR}-`))
         .reduce((sum, month) => sum + month.count, 0),

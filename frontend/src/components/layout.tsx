@@ -5,6 +5,7 @@ import { NavLink, Outlet } from 'react-router'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/hooks/use-session'
+import { useSyncStatus } from '@/hooks/use-sync-status'
 import { api, LOGIN_URL } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -12,6 +13,7 @@ export function Layout() {
   const { data: user } = useSession()
   const queryClient = useQueryClient()
   const { resolvedTheme, setTheme } = useTheme()
+  const sync = useSyncStatus()
 
   async function logout() {
     await api.logout()
@@ -106,9 +108,13 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="border-t border-rule-2">
-        <p className="mx-auto max-w-6xl px-4 py-5 text-sm text-ink-3 sm:px-6">
-          Vote communautaire du top 20 des joueurs osu! français, saison 2026.
-        </p>
+        <div className="mx-auto max-w-6xl space-y-1 px-4 py-5 text-sm text-ink-3 sm:px-6">
+          <p>
+            Vote communautaire du top 20 des joueurs osu! français, saison
+            2026.
+          </p>
+          {sync.label && <p>{sync.label}</p>}
+        </div>
       </footer>
     </div>
   )

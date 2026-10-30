@@ -247,7 +247,7 @@ function BallotEditor({
           <div className="space-y-3">
             <h1 className="text-page">Ton vote</h1>
             <p className="text-ink-2">
-              Glisse les joueurs sur les places, de 10 à 2 points. Les 20
+              Glisse les joueurs sur les places. Les 20
               places doivent être remplies.
             </p>
           </div>

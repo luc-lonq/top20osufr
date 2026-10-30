@@ -28,6 +28,10 @@ export class Player {
   @Column({ type: 'real', default: 0 })
   pp: number;
 
+  // Total playcount, kept for the snapshot taken at the freeze.
+  @Column({ default: 0 })
+  playCount: number;
+
   // Sum of the monthly playcounts of the vote year.
   @Column({ default: 0 })
   yearPlayCount: number;

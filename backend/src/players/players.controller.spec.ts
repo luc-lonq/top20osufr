@@ -3,10 +3,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService } from '../osu-api/osu-api.service';
+import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
 import { PlayersController } from './players.controller';
 import { PlayersService } from './players.service';
+import { SnapshotService } from './snapshot.service';
+import { SyncState } from './sync-state.entity';
 
 describe('PlayersController', () => {
   let controller: PlayersController;
@@ -18,6 +21,9 @@ describe('PlayersController', () => {
         PlayersService,
         { provide: getRepositoryToken(Player), useValue: {} },
         { provide: getRepositoryToken(StarRating), useValue: {} },
+        { provide: getRepositoryToken(PlayerScores), useValue: {} },
+        { provide: getRepositoryToken(SyncState), useValue: {} },
+        { provide: SnapshotService, useValue: {} },
         { provide: OsuApiService, useValue: {} },
         { provide: LegacyService, useValue: {} },
         { provide: JwtService, useValue: {} },

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/hooks/use-session'
+import { useSyncStatus } from '@/hooks/use-sync-status'
 import { api, type Player, type Result } from '@/lib/api'
 import { formatDate, formatNumber, formatRank } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -63,6 +64,7 @@ function PlayersAdmin() {
   const players = useQuery({ queryKey: ['players'], queryFn: api.players })
   const [user, setUser] = useState('')
   const [importCount, setImportCount] = useState(100)
+  const sync = useSyncStatus()
 
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: ['players'] })
@@ -90,6 +92,7 @@ function PlayersAdmin() {
     onSuccess: () => {
       toast.success('Stats mises à jour')
       invalidate()
+      void queryClient.invalidateQueries({ queryKey: ['sync-status'] })
     },
     onError,
   })
@@ -115,7 +118,10 @@ function PlayersAdmin() {
               value={user}
               onChange={(event) => setUser(event.target.value)}
             />
-            <Button type="submit" disabled={!user.trim() || add.isPending}>
+            <Button
+              type="submit"
+              disabled={sync.frozen || !user.trim() || add.isPending}
+            >
               Ajouter
             </Button>
           </form>
@@ -135,7 +141,7 @@ function PlayersAdmin() {
               onChange={(event) => setImportCount(Number(event.target.value))}
             />
             <Button
-              disabled={importPlayers.isPending}
+              disabled={sync.frozen || importPlayers.isPending}
               onClick={() => importPlayers.mutate()}
             >
               {importPlayers.isPending ? 'Import…' : 'Importer le top'}
@@ -144,10 +150,15 @@ function PlayersAdmin() {
         </div>
         <div className="space-y-2">
           <p className="text-sm font-bold">Stats osu!</p>
+          <p className="text-sm text-ink-2">
+            {sync.frozen
+              ? 'Figées pour le vote : plus aucune mise à jour.'
+              : 'Synchro automatique toutes les 6 h. Gel le 1er janvier 2027 à 00:00.'}
+          </p>
           <Button
             variant="outline"
             className="bg-paper"
-            disabled={refresh.isPending}
+            disabled={sync.frozen || refresh.isPending}
             onClick={() => refresh.mutate()}
           >
             {refresh.isPending ? 'Mise à jour…' : 'Rafraîchir tous les joueurs'}

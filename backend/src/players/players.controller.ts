@@ -18,6 +18,7 @@ import type {
   PlayerDto,
   PlayerScoresDto,
   PreviousTopEntryDto,
+  SyncStatusDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { PlayersService } from './players.service';
@@ -29,6 +30,12 @@ export class PlayersController {
   @Get()
   getPlayers(): Promise<PlayerDto[]> {
     return this.playersService.getPlayers();
+  }
+
+  // When the data was last synced, and the freeze for the vote.
+  @Get('sync-status')
+  getSyncStatus(): Promise<SyncStatusDto> {
+    return this.playersService.getSyncStatus();
   }
 
   // Declared before ':id' so the path is not read as an id.
