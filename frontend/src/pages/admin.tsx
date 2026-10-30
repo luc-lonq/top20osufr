@@ -420,67 +420,68 @@ function BallotsAdmin() {
   }
   const usernames = new Map(players.data?.map((p) => [p.id, p.username]))
 
+  if (ballots.data.length === 0) {
+    return <p className="py-8 text-ink-3">Aucun bulletin pour l’instant.</p>
+  }
+
   return (
-    <div className="overflow-x-auto border-t border-rule-2">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Votant</TableHead>
-            <TableHead>Date</TableHead>
-            <TableHead>Bulletin</TableHead>
-            <TableHead>Compté</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {ballots.data.map((ballot) => (
-            <TableRow
-              key={ballot.id}
-              className={ballot.excluded ? 'opacity-50' : undefined}
-            >
-              <TableCell className="font-bold">
-                <a
-                  href={`https://osu.ppy.sh/users/${ballot.voterId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 underline-offset-4 hover:underline"
-                >
-                  <CountryFlag countryCode={ballot.voterCountryCode} /> {ballot.voterUsername}
-                </a>
-              </TableCell>
-              <TableCell className="text-sm">
-                {formatDate(ballot.updatedAt)}
-              </TableCell>
-              <TableCell className="max-w-xl text-xs">
-                {ballot.entries
-                  .map(
-                    (entry) =>
-                      `${entry.points} ${usernames.get(entry.playerId) ?? `#${entry.playerId}`}`,
-                  )
-                  .join(', ')}
-              </TableCell>
-              <TableCell>
-                <Switch
-                  aria-label={`Compter le bulletin de ${ballot.voterUsername}`}
-                  checked={!ballot.excluded}
-                  onCheckedChange={(counted) =>
-                    setExcluded.mutate({ id: ballot.id, excluded: !counted })
-                  }
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-          {ballots.data.length === 0 && (
-            <TableRow>
-              <TableCell
-                colSpan={4}
-                className="py-8 text-ink-3"
-              >
-                Aucun bulletin pour l’instant.
-              </TableCell>
-            </TableRow>
+    <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      {ballots.data.map((ballot) => (
+        <li
+          key={ballot.id}
+          className={cn(
+            'border-t border-rule-2 bg-paper-2 p-4',
+            ballot.excluded && 'opacity-55',
           )}
-        </TableBody>
-      </Table>
-    </div>
+        >
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <a
+                href={`https://osu.ppy.sh/users/${ballot.voterId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 font-bold underline-offset-4 hover:underline"
+              >
+                <CountryFlag countryCode={ballot.voterCountryCode} />
+                {ballot.voterUsername}
+              </a>
+              <span className="text-sm text-ink-3">
+                {formatDate(ballot.updatedAt)}
+              </span>
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <Switch
+                checked={!ballot.excluded}
+                onCheckedChange={(counted) =>
+                  setExcluded.mutate({ id: ballot.id, excluded: !counted })
+                }
+              />
+              {ballot.excluded ? 'Exclu' : 'Compté'}
+            </label>
+          </div>
+
+          <ol className="mt-3">
+            {[...ballot.entries]
+              .sort((a, b) => b.points - a.points)
+              .map((entry, index) => (
+                <li
+                  key={entry.playerId}
+                  className="flex items-baseline gap-2 border-b border-rule py-1.5 text-sm"
+                >
+                  <span className="w-5 shrink-0 text-right text-ink-3">
+                    {index + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {usernames.get(entry.playerId) ?? `#${entry.playerId}`}
+                  </span>
+                  <span className="shrink-0 text-xs text-ink-3">
+                    {entry.points} pts
+                  </span>
+                </li>
+              ))}
+          </ol>
+        </li>
+      ))}
+    </ol>
   )
 }
