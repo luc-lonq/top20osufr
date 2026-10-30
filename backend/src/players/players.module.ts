@@ -6,9 +6,14 @@ import { PlayersController } from './players.controller';
 import { PlayersService } from './players.service';
 import { ScoresController } from './scores.controller';
 import { Player } from './player.entity';
+import { StarRating } from './star-rating.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Player]), OsuApiModule, LegacyModule],
+  imports: [
+    TypeOrmModule.forFeature([Player, StarRating]),
+    OsuApiModule,
+    LegacyModule,
+  ],
   controllers: [PlayersController, ScoresController],
   providers: [PlayersService],
   exports: [PlayersService],

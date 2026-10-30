@@ -1,10 +1,20 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { PREVIOUS_TOP_20, previousTopRank } from '../common/previous-top';
 import { MIN_CANDIDATE_YEAR_PLAYCOUNT, VOTE_YEAR } from '../common/vote-rules';
 import { LegacyService } from '../legacy/legacy.service';
-import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
+import {
+  OsuApiService,
+  OsuMod,
+  OsuScore,
+  OsuUser,
+} from '../osu-api/osu-api.service';
 import {
   PlayerDto,
   PlayerScoresDto,
@@ -14,27 +24,48 @@ import {
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { Player } from './player.entity';
+import { StarRating } from './star-rating.entity';
 
 const SCORES_CACHE_TTL_MS = 30 * 60 * 1000;
 const RANKING_PAGE_SIZE = 50;
-const TOP_SCORES_LIMIT = 100;
-// Parallel osu! API requests when building the top plays.
-const TOP_SCORES_CONCURRENCY = 5;
+const TOP_SCORES_LIMIT = 200;
+// Players whose plays are fetched at the same time for the top plays.
+const TOP_SCORES_CONCURRENCY = 3;
+// Mods that change a map's star rating (HD does since the 2025 rework;
+// CL, NF, SD, PF... do not).
+const STAR_RATING_MODS = new Set([
+  'HD',
+  'DT',
+  'NC',
+  'HT',
+  'DC',
+  'HR',
+  'EZ',
+  'FL',
+  'DA',
+  'WU',
+  'WD',
+]);
 
 @Injectable()
-export class PlayersService {
+export class PlayersService implements OnApplicationBootstrap {
   private readonly logger = new Logger(PlayersService.name);
   private readonly scoresCache = new Map<
     number,
     { scores: PlayerScoresDto; expiresAt: number }
   >();
-  private topScoresCache?: { scores: TopScoreDto[]; expiresAt: number };
-  // Shared by concurrent requests while the top plays are being built.
+  // Best plays of all players; served even once stale while a rebuild
+  // runs in the background.
+  private topScores?: { scores: TopScoreDto[]; builtAt: number };
   private topScoresBuild?: Promise<TopScoreDto[]>;
+  // Star rating per beatmap and mods, in front of the star_ratings table.
+  private readonly starRatings = new Map<string, Promise<number | null>>();
 
   constructor(
     @InjectRepository(Player)
     private readonly playersRepository: Repository<Player>,
+    @InjectRepository(StarRating)
+    private readonly starRatingsRepository: Repository<StarRating>,
     private readonly osuApi: OsuApiService,
     private readonly legacyService: LegacyService,
   ) {}
@@ -78,6 +109,22 @@ export class PlayersService {
     );
   }
 
+  // Builds the top plays at startup so the first visitor does not wait.
+  onApplicationBootstrap(): void {
+    void this.rebuildTopScores();
+  }
+
+  // Best pp plays of the vote year across all players.
+  async getTopScores(): Promise<TopScoreDto[]> {
+    if (!this.topScores) {
+      return this.rebuildTopScores();
+    }
+    if (Date.now() - this.topScores.builtAt > SCORES_CACHE_TTL_MS) {
+      void this.rebuildTopScores();
+    }
+    return this.topScores.scores;
+  }
+
   // Pinned and top pp plays set during the vote year.
   async getScores(id: number): Promise<PlayerScoresDto> {
     await this.findPlayer(id);
@@ -90,26 +137,16 @@ export class PlayersService {
       this.osuApi.getUserScores(id, 'pinned'),
       this.osuApi.getUserScores(id, 'best'),
     ]);
-    const scores = {
-      pinned: pinned.filter(isFromVoteYear).map(toScoreDto),
-      best: best.filter(isFromVoteYear).map(toScoreDto),
-    };
+    const [pinnedDtos, bestDtos] = await Promise.all([
+      this.toScoreDtos(pinned.filter(isFromVoteYear)),
+      this.toScoreDtos(best.filter(isFromVoteYear)),
+    ]);
+    const scores = { pinned: pinnedDtos, best: bestDtos };
     this.scoresCache.set(id, {
       scores,
       expiresAt: Date.now() + SCORES_CACHE_TTL_MS,
     });
     return scores;
-  }
-
-  // Best pp plays of the vote year across all players.
-  async getTopScores(): Promise<TopScoreDto[]> {
-    if (this.topScoresCache && Date.now() < this.topScoresCache.expiresAt) {
-      return this.topScoresCache.scores;
-    }
-    this.topScoresBuild ??= this.buildTopScores().finally(() => {
-      this.topScoresBuild = undefined;
-    });
-    return this.topScoresBuild;
   }
 
   // Adds a player by osu! id or username, or refreshes it if already there.
@@ -150,7 +187,7 @@ export class PlayersService {
       await this.refresh(player);
     }
     this.scoresCache.clear();
-    this.topScoresCache = undefined;
+    void this.rebuildTopScores();
     return this.getPlayers();
   }
 
@@ -169,11 +206,12 @@ export class PlayersService {
     return this.toDto(await this.playersRepository.save(player));
   }
 
-  async deletePlayer(id: number): Promise<void> {
-    const result = await this.playersRepository.delete(id);
-    if (!result.affected) {
-      throw new NotFoundException(`Player with ID: ${id} not found`);
-    }
+  // One rebuild at a time; callers share it.
+  private rebuildTopScores(): Promise<TopScoreDto[]> {
+    this.topScoresBuild ??= this.buildTopScores().finally(() => {
+      this.topScoresBuild = undefined;
+    });
+    return this.topScoresBuild;
   }
 
   private async buildTopScores(): Promise<TopScoreDto[]> {
@@ -205,11 +243,78 @@ export class PlayersService {
     const top = scores
       .sort((a, b) => (b.pp ?? 0) - (a.pp ?? 0))
       .slice(0, TOP_SCORES_LIMIT);
-    this.topScoresCache = {
-      scores: top,
-      expiresAt: Date.now() + SCORES_CACHE_TTL_MS,
-    };
+    this.topScores = { scores: top, builtAt: Date.now() };
     return top;
+  }
+
+  async deletePlayer(id: number): Promise<void> {
+    const result = await this.playersRepository.delete(id);
+    if (!result.affected) {
+      throw new NotFoundException(`Player with ID: ${id} not found`);
+    }
+  }
+
+  private toScoreDtos(scores: OsuScore[]): Promise<ScoreDto[]> {
+    return Promise.all(
+      scores.map(async (score) =>
+        toScoreDto(score, await this.starRating(score)),
+      ),
+    );
+  }
+
+  // The map's star rating with the score's mods. Only mods that change it
+  // cost an API call, once per map and mods: the result is stored.
+  private async starRating(score: OsuScore): Promise<number> {
+    const mods = score.mods
+      .filter((mod) => STAR_RATING_MODS.has(mod.acronym))
+      .sort((a, b) => a.acronym.localeCompare(b.acronym));
+    if (mods.length === 0) {
+      return score.beatmap.difficulty_rating;
+    }
+    const key = `${score.beatmap.id}:[${mods.map((mod) => mod.acronym).join(',')}]`;
+    let rating = this.starRatings.get(key);
+    if (!rating) {
+      rating = this.loadStarRating(key, score.beatmap.id, mods);
+      this.starRatings.set(key, rating);
+    }
+    return (await rating) ?? score.beatmap.difficulty_rating;
+  }
+
+  private async loadStarRating(
+    key: string,
+    beatmapId: number,
+    mods: OsuMod[],
+  ): Promise<number | null> {
+    const stored = await this.starRatingsRepository.findOneBy({ key });
+    if (stored) {
+      return stored.starRating;
+    }
+    const starRating = await this.fetchStarRating(key, beatmapId, mods);
+    if (starRating !== null) {
+      await this.starRatingsRepository.save({ key, starRating });
+    }
+    return starRating;
+  }
+
+  private async fetchStarRating(
+    key: string,
+    beatmapId: number,
+    mods: OsuMod[],
+  ): Promise<number | null> {
+    try {
+      const attributes = await this.osuApi.getBeatmapAttributes(
+        beatmapId,
+        mods,
+      );
+      return attributes?.star_rating ?? null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not fetch the star rating of map ${beatmapId}: ${String(error)}`,
+      );
+      // Not cached as a failure: drop it so a later request retries.
+      this.starRatings.delete(key);
+      return null;
+    }
   }
 
   private async refresh(player: Player): Promise<void> {
@@ -241,6 +346,7 @@ export class PlayersService {
       username: osuUser.username,
       countryCode: osuUser.country_code,
       avatarUrl: osuUser.avatar_url,
+      coverUrl: osuUser.cover?.url ?? osuUser.cover_url ?? null,
       globalRank: osuUser.statistics.global_rank,
       countryRank: osuUser.statistics.country_rank,
       pp: osuUser.statistics.pp,
@@ -304,26 +410,51 @@ function isFromVoteYear(score: OsuScore): boolean {
   return score.ended_at.startsWith(`${VOTE_YEAR}-`);
 }
 
-function toScoreDto(score: OsuScore): ScoreDto {
+function toScoreDto(score: OsuScore, starRating: number): ScoreDto {
+  const stats = score.statistics ?? {};
   return {
     id: score.id,
     endedAt: score.ended_at,
     pp: score.pp,
     accuracy: score.accuracy,
     maxCombo: score.max_combo,
+    mapMaxCombo: mapMaxCombo(score),
     rank: score.rank,
     mods: score.mods.map((mod) => mod.acronym),
+    count300: stats.great ?? 0,
+    count100: stats.ok ?? 0,
+    count50: stats.meh ?? 0,
+    countMiss: stats.miss ?? 0,
     beatmap: {
       id: score.beatmap.id,
       title: score.beatmapset.title,
       artist: score.beatmapset.artist,
       version: score.beatmap.version,
       creator: score.beatmapset.creator,
-      starRating: score.beatmap.difficulty_rating,
+      starRating,
       coverUrl:
         score.beatmapset.covers['list@2x'] ??
         score.beatmapset.covers.list ??
         null,
+      backgroundUrl:
+        score.beatmapset.covers['cover@2x'] ??
+        score.beatmapset.covers.cover ??
+        null,
     },
   };
+}
+
+// Every judgement that adds to the combo, at its best: the map's max combo.
+// Classic scores carry the slider ticks as legacy_combo_increase.
+function mapMaxCombo(score: OsuScore): number | null {
+  const max = score.maximum_statistics;
+  if (!max || max.great === undefined) {
+    return null;
+  }
+  return (
+    (max.great ?? 0) +
+    (max.large_tick_hit ?? 0) +
+    (max.slider_tail_hit ?? 0) +
+    (max.legacy_combo_increase ?? 0)
+  );
 }

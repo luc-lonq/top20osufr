@@ -28,77 +28,80 @@ export function Layout() {
 
   return (
     <div className="flex min-h-svh flex-col">
-      {/* The brand: bleu, blanc, rouge. */}
-      <div className="flex h-1.5" aria-hidden>
-        <span className="flex-1 bg-flag-blue" />
-        <span className="flex-1 bg-flag-white" />
-        <span className="flex-1 bg-flag-red" />
-      </div>
-      <header className="border-b border-rule">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
-          <NavLink
-            to="/"
-            aria-label="Top 20 osu! France 2026, accueil"
-            className="font-display text-xl leading-none whitespace-nowrap"
-          >
-            osu! FR 2026
-          </NavLink>
-          <nav className="flex flex-wrap gap-x-5 gap-y-1">
-            {links.map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end={link.to === '/'}
-                className={({ isActive }) =>
-                  cn(
-                    'py-1 text-sm font-medium whitespace-nowrap underline-offset-[0.45em] transition-colors',
-                    isActive
-                      ? 'text-ink underline decoration-signal decoration-[3px]'
-                      : 'text-ink-3 hover:text-ink',
-                  )
+      {/* Stays on screen: the brand stripe and the nav. */}
+      <div className="sticky top-0 z-40 bg-paper">
+        {/* The brand: bleu, blanc, rouge. */}
+        <div className="flex h-1.5" aria-hidden>
+          <span className="flex-1 bg-flag-blue" />
+          <span className="flex-1 bg-flag-white" />
+          <span className="flex-1 bg-flag-red" />
+        </div>
+        <header className="border-b border-rule">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
+            <NavLink
+              to="/"
+              aria-label="Top 20 osu! France 2026, accueil"
+              className="font-display text-xl leading-none whitespace-nowrap"
+            >
+              osu! FR 2026
+            </NavLink>
+            <nav className="flex flex-wrap gap-x-5 gap-y-1">
+              {links.map((link) => (
+                <NavLink
+                  key={link.to}
+                  to={link.to}
+                  end={link.to === '/'}
+                  className={({ isActive }) =>
+                    cn(
+                      'py-1 text-sm font-medium whitespace-nowrap underline-offset-[0.45em] transition-colors',
+                      isActive
+                        ? 'text-ink underline decoration-signal decoration-[3px]'
+                        : 'text-ink-3 hover:text-ink',
+                    )
+                  }
+                >
+                  {link.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="ml-auto flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Changer de thème"
+                onClick={() =>
+                  setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
                 }
               >
-                {link.label}
-              </NavLink>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Changer de thème"
-              onClick={() =>
-                setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
-              }
-            >
-              {resolvedTheme === 'dark' ? <SunIcon /> : <MoonIcon />}
-            </Button>
-            {user ? (
-              <>
-                <Avatar className="size-8">
-                  <AvatarImage src={user.avatarUrl} alt="" />
-                  <AvatarFallback>{user.username[0]}</AvatarFallback>
-                </Avatar>
-                <span className="hidden text-sm font-bold sm:inline">
-                  {user.username}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Se déconnecter"
-                  onClick={logout}
-                >
-                  <SignOutIcon />
-                </Button>
-              </>
-            ) : (
-              <Button asChild>
-                <a href={LOGIN_URL}>Connexion osu!</a>
+                {resolvedTheme === 'dark' ? <SunIcon /> : <MoonIcon />}
               </Button>
-            )}
+              {user ? (
+                <>
+                  <Avatar className="size-8">
+                    <AvatarImage src={user.avatarUrl} alt="" />
+                    <AvatarFallback>{user.username[0]}</AvatarFallback>
+                  </Avatar>
+                  <span className="hidden text-sm font-bold sm:inline">
+                    {user.username}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Se déconnecter"
+                    onClick={logout}
+                  >
+                    <SignOutIcon />
+                  </Button>
+                </>
+              ) : (
+                <Button asChild>
+                  <a href={LOGIN_URL}>Connexion osu!</a>
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      </div>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">
         <Outlet />
       </main>

@@ -1,13 +1,35 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { ScoreList } from '@/components/score-list'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/api'
+
+const FIRST_BATCH = 50
+const NEXT_BATCH = 10
 
 export function ScoresPage() {
   const { data: scores, isPending, error } = useQuery({
     queryKey: ['scores'],
     queryFn: api.topScores,
   })
+  const [shown, setShown] = useState(FIRST_BATCH)
+  const sentinel = useRef<HTMLDivElement>(null)
+  const hasMore = scores !== undefined && shown < scores.length
+
+  // Reaching the bottom of the list shows the next plays.
+  useEffect(() => {
+    const element = sentinel.current
+    if (!element || !hasMore) {
+      return
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        setShown((count) => count + NEXT_BATCH)
+      }
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [hasMore, shown])
 
   return (
     <div className="space-y-8">
@@ -22,22 +44,19 @@ export function ScoresPage() {
       {error && <p className="text-destructive">{error.message}</p>}
       {isPending && (
         <div className="space-y-3">
-          <p className="text-sm text-ink-3">
-            Récupération des plays de tous les joueurs, ça peut prendre
-            quelques secondes…
-          </p>
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-20 w-full" />
+            <Skeleton key={i} className="h-24 w-full" />
           ))}
         </div>
       )}
       {scores && (
         <ScoreList
-          scores={scores}
+          scores={scores.slice(0, shown)}
           numbered
           emptyLabel="Aucune play trouvée."
         />
       )}
+      {hasMore && <div ref={sentinel} className="h-px" aria-hidden />}
     </div>
   )
 }

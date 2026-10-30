@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 import { api, LOGIN_URL } from '@/lib/api'
-import { formatNumber } from '@/lib/format'
 
 // Points given to each of the 20 places of a ballot.
 const LADDER = [10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2]
@@ -18,7 +17,7 @@ const STEPS = [
   },
   {
     title: 'Place tes joueurs',
-    text: 'Glisse-les dans les paliers de 10 à 2 points, au moins un joueur par palier.',
+    text: 'Glisse-les sur les 20 places, de 10 à 2 points. Toutes les places doivent être remplies.',
   },
   {
     title: 'Envoie ton bulletin',
@@ -43,7 +42,6 @@ export function HomePage() {
   return (
     <div className="space-y-28">
       <Hero />
-      <PreviousTop />
       <Ladder />
       <Steps />
       <Rules />
@@ -65,7 +63,7 @@ function Hero() {
         </p>
         <VoteAction />
       </div>
-      <Favourites />
+      <PreviousTop />
     </section>
   )
 }
@@ -115,83 +113,7 @@ function VoteAction() {
   )
 }
 
-// The five votable players with the most pp, straight from the list.
-function Favourites() {
-  const { data: players, isPending, error } = useQuery({
-    queryKey: ['players'],
-    queryFn: api.players,
-  })
-  const votable = (players ?? []).filter((player) => player.votable)
-  const top = [...votable].sort((a, b) => b.pp - a.pp).slice(0, 5)
-
-  return (
-    <aside className="well p-6" aria-labelledby="favourites-title">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 id="favourites-title" className="text-xl">
-          En tête au pp
-        </h2>
-        {players && (
-          <span className="text-sm text-ink-3">
-            {votable.length} candidats éligibles
-          </span>
-        )}
-      </div>
-
-      {error && (
-        <p className="mt-5 text-sm text-signal-text">
-          Impossible de charger les joueurs.
-        </p>
-      )}
-      {isPending && (
-        <div className="mt-5 space-y-3">
-          {Array.from({ length: 5 }, (_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
-          ))}
-        </div>
-      )}
-      {players && top.length === 0 && (
-        <p className="mt-5 text-sm text-ink-3">
-          Aucun candidat pour l’instant.
-        </p>
-      )}
-      {top.length > 0 && (
-        <>
-          <ol className="ruled mt-5">
-            {top.map((player, index) => (
-              <li key={player.id} className="flex items-center gap-4 py-3">
-                <span className="w-6 font-display text-2xl leading-none">
-                  {index + 1}
-                </span>
-                <PlayerAvatar
-                  username={player.username}
-                  avatarUrl={player.avatarUrl}
-                  className="size-9 shrink-0"
-                />
-                <Link
-                  to={`/players/${player.id}`}
-                  className="min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
-                >
-                  {player.username}
-                </Link>
-                <span className="text-sm text-ink-2">
-                  {formatNumber(player.pp)}pp
-                </span>
-              </li>
-            ))}
-          </ol>
-          <Link
-            to="/players"
-            className="link-spot mt-5 inline-block text-sm font-medium"
-          >
-            Tous les candidats
-          </Link>
-        </>
-      )}
-    </aside>
-  )
-}
-
-// Last year's result, for reference.
+// Last year's result, beside this year's title.
 function PreviousTop() {
   const { data: entries, isPending, error } = useQuery({
     queryKey: ['previous-top'],
@@ -200,31 +122,35 @@ function PreviousTop() {
   })
 
   return (
-    <section className="space-y-8">
-      <h2 className={SECTION_HEAD}>Le top 20 de 2025</h2>
+    <aside className="well p-6" aria-labelledby="previous-top-title">
+      <h2 id="previous-top-title" className="text-xl">
+        Le top 20 de 2025
+      </h2>
       {error && (
-        <p className="text-signal-text">Impossible de charger le top 2025.</p>
+        <p className="mt-5 text-sm text-signal-text">
+          Impossible de charger le top 2025.
+        </p>
       )}
-      {isPending && <Skeleton className="h-72 w-full" />}
+      {isPending && <Skeleton className="mt-5 h-96 w-full" />}
       {entries && (
-        <ol className="grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-10 gap-x-10 border-t border-rule-2 sm:grid-rows-5">
+        <ol className="mt-5 grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-20 gap-x-6 border-t border-rule-2 sm:grid-rows-10">
           {entries.map((entry) => (
             <li
               key={entry.osuId}
-              className="flex items-center gap-3 border-b border-rule py-2.5"
+              className="flex items-center gap-2.5 border-b border-rule py-1.5"
             >
-              <span className="w-8 shrink-0 font-display text-xl leading-none text-ink-3">
+              <span className="w-6 shrink-0 font-display text-base leading-none text-ink-3">
                 {entry.rank}
               </span>
               <PlayerAvatar
                 username={entry.username}
                 avatarUrl={entry.avatarUrl}
-                className="size-8 shrink-0"
+                className="size-6 shrink-0"
               />
               {entry.isCandidate ? (
                 <Link
                   to={`/players/${entry.osuId}`}
-                  className="min-w-0 truncate font-medium underline-offset-4 hover:underline"
+                  className="min-w-0 truncate text-sm font-medium underline-offset-4 hover:underline"
                 >
                   {entry.username}
                 </Link>
@@ -233,7 +159,7 @@ function PreviousTop() {
                   href={`https://osu.ppy.sh/users/${entry.osuId}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="min-w-0 truncate font-medium text-ink-2 underline-offset-4 hover:underline"
+                  className="min-w-0 truncate text-sm font-medium text-ink-2 underline-offset-4 hover:underline"
                 >
                   {entry.username}
                 </a>
@@ -242,7 +168,7 @@ function PreviousTop() {
           ))}
         </ol>
       )}
-    </section>
+    </aside>
   )
 }
 
@@ -255,8 +181,8 @@ function Ladder() {
           {LADDER_TOTAL} points à répartir sur 20 places
         </h2>
         <p className="max-w-[48ch] text-ink-2">
-          Tu peux voter pour 20 joueurs maximum, et chaque palier de points
-          doit avoir au moins un joueur : il faut donc au minimum 9 joueurs.
+          Ton bulletin classe 20 joueurs : toutes les places doivent être
+          remplies.
         </p>
       </div>
       <ol className="grid grid-cols-5 gap-x-3 border-t border-rule-2 sm:grid-cols-10 xl:grid-cols-20">

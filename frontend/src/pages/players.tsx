@@ -45,7 +45,7 @@ export function PlayersPage() {
 
       {error && <p className="text-destructive">{error.message}</p>}
 
-      <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
         {isPending &&
           Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-60 w-full" />

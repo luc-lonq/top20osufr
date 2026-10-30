@@ -145,7 +145,14 @@ function BallotEditor({
       points: tier.points,
     })),
   )
-  const emptyTiers = tiers.filter((t) => placements[t.points].length === 0)
+  const totalSlots = tiers.reduce((sum, tier) => sum + tier.slots, 0)
+  const missing = totalSlots - entries.length
+  // First place (1-based) of each tier: tiers come from 10 points down.
+  const firstPlaces = new Map<number, number>()
+  tiers.reduce((place, tier) => {
+    firstPlaces.set(tier.points, place)
+    return place + tier.slots
+  }, 1)
 
   const submit = useMutation({
     mutationFn: () => api.submitBallot(entries),
@@ -178,7 +185,7 @@ function BallotEditor({
   function addToFirstFreeTier(playerId: number) {
     const tier = tiers.find((t) => !isFull(t.points))
     if (!tier) {
-      toast.error('Tous les paliers sont complets.')
+      toast.error('Toutes les places sont remplies.')
       return
     }
     move(playerId, tier.points)
@@ -240,8 +247,8 @@ function BallotEditor({
           <div className="space-y-3">
             <h1 className="text-page">Ton vote</h1>
             <p className="text-ink-2">
-              Glisse les joueurs dans les paliers de points. Entre 9 et 20
-              joueurs, au moins un par palier.
+              Glisse les joueurs sur les places, de 10 à 2 points. Les 20
+              places doivent être remplies.
             </p>
           </div>
           {existing && (
@@ -260,6 +267,7 @@ function BallotEditor({
               <TierZone
                 key={tier.points}
                 tier={tier}
+                firstPlace={firstPlaces.get(tier.points) ?? 1}
                 players={placements[tier.points]
                   .map((id) => playersById.get(id))
                   .filter((p): p is Player => p !== undefined)}
@@ -270,7 +278,7 @@ function BallotEditor({
 
           <DropZone
             id={POOL_ID}
-            className="well order-first space-y-3 p-3 lg:sticky lg:top-4 lg:order-none"
+            className="well order-first space-y-3 p-3 lg:sticky lg:top-24 lg:order-none"
             activeClassName="bg-paper-3"
           >
             <div className="flex items-baseline justify-between gap-3">
@@ -299,7 +307,7 @@ function BallotEditor({
               ))}
             </ul>
             <p className="text-sm text-ink-2">
-              Astuce : un clic ajoute le joueur au premier palier libre. Glisse
+              Astuce : un clic place le joueur à la première place libre. Glisse
               un joueur ici pour le retirer.
             </p>
           </DropZone>
@@ -312,18 +320,17 @@ function BallotEditor({
                 <span className="font-display text-xl">
                   {entries.length}
                 </span>
-                /20 joueurs
+                /{totalSlots} joueurs
               </span>
-              {emptyTiers.length > 0 && (
+              {missing > 0 && (
                 <span className="font-bold text-signal-text">
-                  Paliers vides :{' '}
-                  {emptyTiers.map((tier) => tier.points).join(', ')} pts
+                  {missing} place{missing > 1 ? 's' : ''} à remplir
                 </span>
               )}
             </p>
             <Button
               size="lg"
-              disabled={emptyTiers.length > 0 || submit.isPending}
+              disabled={missing > 0 || submit.isPending}
               onClick={() => submit.mutate()}
             >
               {existing ? 'Mettre à jour mon vote' : 'Envoyer mon vote'}
@@ -341,10 +348,13 @@ function BallotEditor({
 
 function TierZone({
   tier,
+  firstPlace,
   players,
   onRemove,
 }: {
   tier: PointTier
+  // Place number of the tier's first slot.
+  firstPlace: number
   players: Player[]
   onRemove: (playerId: number) => void
 }) {
@@ -355,36 +365,40 @@ function TierZone({
       className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 py-3 sm:grid-cols-[6rem_minmax(0,1fr)]"
       activeClassName={full ? 'bg-paper-3' : 'bg-paper-2'}
     >
-      <div className="pt-1">
-        <p className="font-display text-figure leading-none">
-          {tier.points}
-          <span className="ml-1 font-sans text-sm font-bold">pts</span>
-        </p>
-        <p
-          className={cn(
-            'mt-1 text-xs',
-            players.length > 0 ? 'text-ink-3' : 'font-bold text-signal-text',
-          )}
-        >
-          {players.length}/{tier.slots} placés
-        </p>
-      </div>
+      <p className="pt-2 font-display text-figure leading-none">
+        {tier.points}
+        <span className="ml-1 font-sans text-sm font-bold">pts</span>
+      </p>
       <div className="grid gap-2 sm:grid-cols-2">
-        {players.map((player) => (
+        {players.map((player, index) => (
           <DraggablePlayer key={player.id} player={player} from={tier.points}>
-            <PlayerChip player={player} onRemove={() => onRemove(player.id)} />
+            <PlayerChip
+              player={player}
+              place={firstPlace + index}
+              onRemove={() => onRemove(player.id)}
+            />
           </DraggablePlayer>
         ))}
         {Array.from({ length: tier.slots - players.length }, (_, i) => (
           <div
             key={i}
-            className="flex h-12 items-center px-3 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
+            className="flex h-12 items-center gap-3 px-2 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
           >
+            <PlaceNumber place={firstPlace + players.length + i} />
             Dépose un joueur
           </div>
         ))}
       </div>
     </DropZone>
+  )
+}
+
+function PlaceNumber({ place }: { place: number }) {
+  return (
+    <span className="w-7 shrink-0 text-center font-display text-lg leading-none text-ink-3">
+      {place}
+      <span className="sr-only">{place === 1 ? 're' : 'e'} place</span>
+    </span>
   )
 }
 
@@ -437,11 +451,14 @@ function DraggablePlayer({
 
 function PlayerChip({
   player,
+  place,
   lifted,
   onClick,
   onRemove,
 }: {
   player: Player
+  // Place on the ballot, once the player is placed.
+  place?: number
   // Rendered in the drag overlay, under the pointer.
   lifted?: boolean
   onClick?: () => void
@@ -457,6 +474,7 @@ function PlayerChip({
         onClick && 'hover:bg-paper-3',
       )}
     >
+      {place !== undefined && <PlaceNumber place={place} />}
       <DotsSixVerticalIcon className="shrink-0 text-ink-3" />
       <PlayerAvatar
         username={player.username}

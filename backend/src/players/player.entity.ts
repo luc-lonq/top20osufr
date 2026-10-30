@@ -15,6 +15,10 @@ export class Player {
   @Column()
   avatarUrl: string;
 
+  // Profile banner.
+  @Column({ type: 'varchar', nullable: true })
+  coverUrl: string | null;
+
   @Column({ type: 'int', nullable: true })
   globalRank: number | null;
 

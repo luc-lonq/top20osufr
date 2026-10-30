@@ -1,7 +1,7 @@
 import { formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// Evolution since January 1st 2026: ▲ in ink when better, ▼ in the red spot.
+// Evolution since January 1st 2026: ▲ in green when better, ▼ in red.
 export function Delta({
   value,
   suffix = '',
@@ -25,7 +25,7 @@ export function Delta({
     <span
       className={cn(
         'text-xs font-bold whitespace-nowrap',
-        up ? 'text-ink' : 'text-signal-text',
+        up ? 'text-success' : 'text-signal-text',
         className,
       )}
     >

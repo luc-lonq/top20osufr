@@ -18,10 +18,10 @@ const voter: SessionUser = {
   voteBlockers: [],
 };
 
-// One player per tier: the smallest valid ballot.
-const minimalBallot: BallotEntryDto[] = [10, 9, 8, 7, 6, 5, 4, 3, 2].map(
-  (points, i) => ({ playerId: 100 + i, points }),
-);
+// Every place filled: the only valid shape.
+const fullBallot: BallotEntryDto[] = [
+  10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2,
+].map((points, i) => ({ playerId: 100 + i, points }));
 
 describe('VotesService', () => {
   let service: VotesService;
@@ -54,42 +54,34 @@ describe('VotesService', () => {
     service = module.get<VotesService>(VotesService);
   });
 
-  it('accepts one player per tier', async () => {
-    const ballot = await service.submitBallot(voter, minimalBallot);
-    expect(ballot.entries).toHaveLength(9);
-  });
-
   it('accepts a full 20-player ballot', async () => {
-    const points = [
-      10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2,
-    ];
-    const entries = points.map((p, i) => ({ playerId: 100 + i, points: p }));
-    const ballot = await service.submitBallot(voter, entries);
+    const ballot = await service.submitBallot(voter, fullBallot);
     expect(ballot.entries).toHaveLength(20);
   });
 
-  it('rejects a ballot with an empty tier', async () => {
+  it('rejects a ballot with an empty place', async () => {
     await expect(
-      service.submitBallot(voter, minimalBallot.slice(1)),
+      service.submitBallot(voter, fullBallot.slice(0, -1)),
     ).rejects.toThrow(BadRequestException);
   });
 
   it('rejects a tier with too many players', async () => {
-    const entries = [...minimalBallot, { playerId: 120, points: 10 }];
+    const entries = [...fullBallot, { playerId: 120, points: 10 }];
     await expect(service.submitBallot(voter, entries)).rejects.toThrow(
       BadRequestException,
     );
   });
 
   it('rejects the same player twice', async () => {
-    const entries = [...minimalBallot, { playerId: 100, points: 2 }];
+    // Last place given to the first player again.
+    const entries = [...fullBallot.slice(0, -1), { playerId: 100, points: 2 }];
     await expect(service.submitBallot(voter, entries)).rejects.toThrow(
       BadRequestException,
     );
   });
 
   it('rejects a player who cannot receive votes', async () => {
-    const entries = [...minimalBallot, { playerId: 999, points: 2 }];
+    const entries = [...fullBallot.slice(0, -1), { playerId: 999, points: 2 }];
     await expect(service.submitBallot(voter, entries)).rejects.toThrow(
       BadRequestException,
     );
@@ -99,7 +91,7 @@ describe('VotesService', () => {
     await expect(
       service.submitBallot(
         { ...voter, canVote: false, voteBlockers: ['nope'] },
-        minimalBallot,
+        fullBallot,
       ),
     ).rejects.toThrow(ForbiddenException);
   });

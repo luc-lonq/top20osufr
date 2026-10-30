@@ -5,6 +5,7 @@ export interface PlayerDto {
   username: string;
   countryCode: string;
   avatarUrl: string;
+  coverUrl: string | null;
   globalRank: number | null;
   countryRank: number | null;
   pp: number;
@@ -41,16 +42,25 @@ export interface ScoreDto {
   pp: number | null;
   accuracy: number;
   maxCombo: number;
+  // The map's max combo, null when the API does not tell.
+  mapMaxCombo: number | null;
   rank: string;
   mods: string[];
+  count300: number;
+  count100: number;
+  count50: number;
+  countMiss: number;
   beatmap: {
     id: number;
     title: string;
     artist: string;
     version: string;
     creator: string;
+    // With the score's mods applied.
     starRating: number;
     coverUrl: string | null;
+    // Wide banner, for the row background.
+    backgroundUrl: string | null;
   };
 }
 

@@ -1,7 +1,7 @@
 export const VOTE_YEAR = 2026;
 
 // Points per tier and how many players can be placed in each tier.
-// Every tier needs at least one player, so a ballot has 9 to 20 players.
+// Every place must be filled, so a ballot has exactly 20 players.
 export const POINT_TIERS: { points: number; slots: number }[] = [
   { points: 10, slots: 1 },
   { points: 9, slots: 1 },

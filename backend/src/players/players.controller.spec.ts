@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService } from '../osu-api/osu-api.service';
 import { Player } from './player.entity';
+import { StarRating } from './star-rating.entity';
 import { PlayersController } from './players.controller';
 import { PlayersService } from './players.service';
 
@@ -16,6 +17,7 @@ describe('PlayersController', () => {
       providers: [
         PlayersService,
         { provide: getRepositoryToken(Player), useValue: {} },
+        { provide: getRepositoryToken(StarRating), useValue: {} },
         { provide: OsuApiService, useValue: {} },
         { provide: LegacyService, useValue: {} },
         { provide: JwtService, useValue: {} },

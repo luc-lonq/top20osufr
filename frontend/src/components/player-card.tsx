@@ -24,6 +24,15 @@ export function PlayerCard({
 }) {
   const rows = [
     {
+      label: 'Rang pays',
+      value: formatRank(player.countryRank),
+      delta: (
+        <Delta
+          value={rankGain(player.countryRank, player.previous?.countryRank)}
+        />
+      ),
+    },
+    {
       label: 'Rang global',
       value: formatRank(player.globalRank),
       delta: (
@@ -51,7 +60,16 @@ export function PlayerCard({
         !player.votable && 'text-ink-3',
       )}
     >
-      <div className="flex items-start gap-3 py-4">
+      <div className="relative isolate flex min-h-28 items-start gap-3 overflow-hidden px-3 py-4">
+        {/* The player's osu! banner, fading out towards the stats. */}
+        {player.coverUrl && (
+          <img
+            src={player.coverUrl}
+            alt=""
+            loading="lazy"
+            className="absolute inset-0 -z-10 size-full object-cover opacity-40 [mask-image:linear-gradient(to_bottom,black_0%,black_35%,transparent_100%)]"
+          />
+        )}
         {position !== undefined && (
           <span className="w-12 shrink-0 font-display text-[2rem] leading-none">
             {position}
@@ -70,18 +88,12 @@ export function PlayerCard({
           >
             {player.username}
           </Link>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
             <CountryFlag countryCode={player.countryCode} />
-            <span className="font-bold">
-              {formatRank(player.countryRank)}
-            </span>
-            <span className="text-ink-3">{player.countryCode}</span>
-            <Delta
-              value={rankGain(player.countryRank, player.previous?.countryRank)}
-            />
+            {player.countryCode}
           </p>
           {player.previousTopRank !== null && (
-            <p className="mt-1 text-xs text-ink-3">
+            <p className="mt-0.5 text-sm text-ink-2">
               {formatPlace(player.previousTopRank)} du top 20 2025
             </p>
           )}
@@ -92,15 +104,11 @@ export function PlayerCard({
         {rows.map((row) => (
           <div
             key={row.label}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 border-b border-rule py-2"
+            className="grid grid-cols-[minmax(0,1fr)_auto_5rem] items-baseline gap-x-3 border-b border-rule py-2.5"
           >
-            <dt className="text-sm text-ink-3">{row.label}</dt>
-            <dd className="text-right text-base font-bold">
-              {row.value}
-            </dd>
-            {row.delta && (
-              <dd className="col-start-2 text-right">{row.delta}</dd>
-            )}
+            <dt className="text-sm text-ink-2">{row.label}</dt>
+            <dd className="text-right font-semibold">{row.value}</dd>
+            <dd className="text-right [&>span]:text-sm">{row.delta}</dd>
           </div>
         ))}
       </dl>

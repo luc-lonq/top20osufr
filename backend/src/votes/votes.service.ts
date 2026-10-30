@@ -136,9 +136,9 @@ export class VotesService {
 
     for (const tier of POINT_TIERS) {
       const count = entries.filter((e) => e.points === tier.points).length;
-      if (count < 1 || count > tier.slots) {
+      if (count !== tier.slots) {
         throw new BadRequestException(
-          `Le palier ${tier.points} points doit avoir entre 1 et ${tier.slots} joueur(s).`,
+          `Le palier ${tier.points} points doit avoir ${tier.slots} joueur(s).`,
         );
       }
     }

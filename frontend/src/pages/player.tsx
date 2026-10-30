@@ -30,34 +30,32 @@ export function PlayerPage() {
   }
   const p = player.data
 
-  const stats = [
+  // Today against January 1st 2026.
+  const evolution = [
     {
       label: 'Rang global',
-      value: formatRank(p.globalRank),
-      before: p.previous && formatRank(p.previous.globalRank),
-      delta: rankGain(p.globalRank, p.previous?.globalRank),
+      now: formatRank(p.globalRank),
+      before: p.previous ? formatRank(p.previous.globalRank) : null,
+      delta: <Delta value={rankGain(p.globalRank, p.previous?.globalRank)} />,
     },
     {
       label: 'Rang pays',
-      value: formatRank(p.countryRank),
-      before: p.previous && formatRank(p.previous.countryRank),
-      delta: rankGain(p.countryRank, p.previous?.countryRank),
+      now: formatRank(p.countryRank),
+      before: p.previous ? formatRank(p.previous.countryRank) : null,
+      delta: (
+        <Delta value={rankGain(p.countryRank, p.previous?.countryRank)} />
+      ),
     },
     {
       label: 'pp',
-      value: formatNumber(p.pp),
-      before: p.previous?.pp != null && formatNumber(p.previous.pp),
-      delta: ppGain(p),
-      suffix: 'pp',
-    },
-    {
-      label: 'Playcount 2026',
-      value: formatNumber(p.yearPlayCount),
+      now: formatNumber(p.pp),
+      before: p.previous?.pp != null ? formatNumber(p.previous.pp) : null,
+      delta: <Delta value={ppGain(p)} suffix="pp" />,
     },
   ]
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-14">
       <div className="space-y-8">
         <Link
           to="/players"
@@ -74,28 +72,14 @@ export function PlayerPage() {
           />
           <div className="min-w-0 space-y-3">
             <h1 className="text-page">{p.username}</h1>
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
-              <span className="flex items-center gap-2">
-                <CountryFlag countryCode={p.countryCode} />
-                {p.countryCode}
-              </span>
-              {p.votable ? (
-                <span className="font-bold">Éligible au vote</span>
-              ) : (
-                <span className="font-bold text-signal-text">Non éligible</span>
-              )}
-              {p.previousTopRank !== null && (
-                <span>{formatPlace(p.previousTopRank)} du top 20 2025</span>
-              )}
-              <a
-                href={`https://osu.ppy.sh/users/${p.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="link-spot font-bold"
-              >
-                Profil osu!
-              </a>
-            </div>
+            <a
+              href={`https://osu.ppy.sh/users/${p.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="link-spot inline-block font-medium"
+            >
+              Profil osu!
+            </a>
           </div>
         </div>
       </div>
@@ -109,36 +93,98 @@ export function PlayerPage() {
         </Alert>
       )}
 
-      <dl className="grid border-t border-rule-2 sm:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <div
-            key={stat.label}
-            className="space-y-1 border-b border-rule py-4 sm:pr-6 lg:border-b-0 lg:border-l lg:px-6 lg:first:border-l-0 lg:first:pl-0"
-          >
-            <dt className="text-sm text-ink-3">{stat.label}</dt>
-            <dd className="font-display text-figure leading-tight">
-              {stat.value}
-            </dd>
-            {'delta' in stat && (
-              <dd className="flex flex-wrap items-baseline gap-x-2">
-                <Delta value={stat.delta ?? null} suffix={stat.suffix} />
-                {stat.before && (
-                  <span className="text-xs text-ink-3">
-                    {stat.before} au 1er janv.
-                  </span>
-                )}
-              </dd>
-            )}
-          </div>
-        ))}
-      </dl>
+      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
+        <section className="space-y-4" aria-labelledby="evolution-title">
+          <h2 id="evolution-title" className="text-2xl">
+            Depuis le 1er janvier
+          </h2>
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-rule-2 text-sm text-ink-3">
+                <th scope="col" className="py-2 pr-4 font-normal">
+                  <span className="sr-only">Stat</span>
+                </th>
+                <th scope="col" className="py-2 pr-4 text-right font-normal">
+                  Aujourd’hui
+                </th>
+                <th scope="col" className="py-2 pr-4 text-right font-normal">
+                  1er janvier
+                </th>
+                <th scope="col" className="py-2 text-right font-normal">
+                  Évolution
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {evolution.map((row) => (
+                <tr key={row.label} className="border-b border-rule">
+                  <th
+                    scope="row"
+                    className="py-4 pr-4 text-left font-normal text-ink-2"
+                  >
+                    {row.label}
+                  </th>
+                  <td className="py-4 pr-4 text-right text-xl font-semibold">
+                    {row.now}
+                  </td>
+                  <td className="py-4 pr-4 text-right text-ink-2">
+                    {row.before ?? 'pas classé'}
+                  </td>
+                  <td className="py-4 text-right [&>span]:text-base">
+                    {row.delta}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
 
-      <Tabs defaultValue="pinned">
-        <TabsList>
-          <TabsTrigger value="pinned">
+        <section aria-labelledby="season-title" className="space-y-4">
+          <h2 id="season-title" className="text-2xl">
+            Saison 2026
+          </h2>
+          <dl className="border-t border-rule-2">
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
+              <dt className="text-ink-2">Plays en 2026</dt>
+              <dd className="text-xl font-semibold">
+                {formatNumber(p.yearPlayCount)}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
+              <dt className="text-ink-2">Pays</dt>
+              <dd className="flex items-center gap-2 font-semibold">
+                <CountryFlag countryCode={p.countryCode} />
+                {p.countryCode}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
+              <dt className="text-ink-2">Vote</dt>
+              <dd
+                className={
+                  p.votable ? 'font-semibold' : 'font-semibold text-signal-text'
+                }
+              >
+                {p.votable ? 'Éligible' : 'Non éligible'}
+              </dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
+              <dt className="text-ink-2">Top 20 2025</dt>
+              <dd className="font-semibold">
+                {p.previousTopRank !== null
+                  ? formatPlace(p.previousTopRank)
+                  : 'Absent'}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      </div>
+
+      <Tabs defaultValue="pinned" className="gap-0">
+        <TabsList className="h-11 gap-1 bg-paper-2 p-1">
+          <TabsTrigger value="pinned" className="h-9 px-4 text-sm">
             Plays épinglées ({scores.data?.pinned.length ?? '…'})
           </TabsTrigger>
-          <TabsTrigger value="best">
+          <TabsTrigger value="best" className="h-9 px-4 text-sm">
             Top pp 2026 ({scores.data?.best.length ?? '…'})
           </TabsTrigger>
         </TabsList>
