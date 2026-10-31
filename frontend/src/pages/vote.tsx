@@ -224,7 +224,7 @@ function BallotEditor({
         // Same tier: read the list already holding the dragged player twice.
         next[from] = next[from].map((id, index) =>
           id === data.playerId &&
-          current[from][index] === data.playerId
+            current[from][index] === data.playerId
             ? target.playerId
             : id,
         )
@@ -289,10 +289,6 @@ function BallotEditor({
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
             <h1 className="text-page">Ton vote</h1>
-            <p className="text-ink-2">
-              Glisse les joueurs sur les places. Les 20 places doivent être
-              remplies.
-            </p>
           </div>
           {existing && (
             <p className="text-sm text-ink-3">
@@ -532,7 +528,7 @@ function PlayerChip({
       className={cn(
         'flex h-10 cursor-grab items-center gap-2 border border-rule-2 bg-paper px-1.5 transition-colors select-none',
         lifted &&
-          'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
+        'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
         onClick && 'hover:bg-paper-3',
       )}
     >

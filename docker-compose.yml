@@ -20,7 +20,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
-    command: npm run start:dev
+    # Sync the node_modules volume with package.json on every start.
+    command: sh -c "npm install && npm run start:dev"
     environment:
       PORT: 3000
       DB_HOST: db
@@ -35,6 +36,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_OSU_IDS: ${ADMIN_OSU_IDS:-}
       LEGACY_DB_PATH: ${LEGACY_DB_PATH:-database.sqlite}
+      # osu! asks for at most 60 requests per minute.
+      OSU_API_REQUESTS_PER_MINUTE: ${OSU_API_REQUESTS_PER_MINUTE:-60}
       # File events don't cross the Windows bind mount: make tsc --watch poll.
       TSC_WATCHFILE: DynamicPriorityPolling
       TSC_WATCHDIRECTORY: DynamicPriorityPolling
@@ -51,7 +54,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.dev
-    command: npm run dev
+    command: sh -c "npm install && npm run dev"
     environment:
       # Vite proxies /api to the backend container.
       API_URL: http://backend:3000

@@ -57,12 +57,6 @@ export function PlayerPage() {
   return (
     <div className="space-y-14">
       <div className="space-y-8">
-        <Link
-          to="/players"
-          className="text-sm font-medium text-ink-3 hover:text-ink"
-        >
-          Tous les joueurs
-        </Link>
 
         <div className="flex flex-wrap items-center gap-6">
           <PlayerAvatar
@@ -96,7 +90,7 @@ export function PlayerPage() {
       <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
         <section className="space-y-4" aria-labelledby="evolution-title">
           <h2 id="evolution-title" className="text-2xl">
-            Depuis le 1er janvier
+            Depuis le 1er janvier 2026
           </h2>
           <table className="w-full text-left">
             <thead>
@@ -108,7 +102,7 @@ export function PlayerPage() {
                   Aujourd’hui
                 </th>
                 <th scope="col" className="py-2 pr-4 text-right font-normal">
-                  1er janvier
+                  1er janvier 2026
                 </th>
                 <th scope="col" className="py-2 text-right font-normal">
                   Évolution
@@ -141,7 +135,7 @@ export function PlayerPage() {
 
         <section aria-labelledby="season-title" className="space-y-4">
           <h2 id="season-title" className="text-2xl">
-            Saison 2026
+            Infos
           </h2>
           <dl className="border-t border-rule-2">
             <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
