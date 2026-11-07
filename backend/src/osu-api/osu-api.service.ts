@@ -5,18 +5,37 @@ const OSU_BASE_URL = 'https://osu.ppy.sh';
 const OSU_API_VERSION = '20240529';
 // Refresh the token a minute before it actually expires.
 const TOKEN_EXPIRY_MARGIN_MS = 60_000;
-// API requests in flight at once, across the whole app, to stay under
-// osu!'s rate limit.
-const MAX_CONCURRENT_REQUESTS = 6;
+// osu! asks for at most 60 requests per minute, with some bursting allowed.
+// Every request of the app (token, profiles, scores, star ratings...) goes
+// through this budget.
+const REQUESTS_PER_MINUTE =
+  Number(process.env.OSU_API_REQUESTS_PER_MINUTE) || 60;
+const REQUEST_INTERVAL_MS = 60_000 / REQUESTS_PER_MINUTE;
+const MAX_BURST = Number(process.env.OSU_API_BURST) || 10;
 // Retries of a request answered 429 (rate limited).
 const MAX_RETRIES = 4;
-// Longer waits fail the request instead of leaving it hanging.
-const MAX_RETRY_WAIT_MS = 30_000;
+// A 429 pauses every request. Longer pauses (osu! can impose 30 minutes)
+// fail requests right away instead of leaving them hanging, and without
+// calling osu! until the pause is over.
+const MAX_RETRY_WAIT_MS = 60_000;
 
 interface OsuTokenResponse {
   access_token: string;
   expires_in: number;
   token_type: string;
+}
+
+// osu! is rate limiting the app for longer than we are willing to wait.
+export class OsuRateLimitedError extends Error {
+  constructor(readonly retryAt: Date) {
+    super(`osu! API rate limited until ${retryAt.toISOString()}`);
+    this.name = 'OsuRateLimitedError';
+  }
+}
+
+interface QueuedRequest {
+  resolve: () => void;
+  reject: (error: Error) => void;
 }
 
 export interface OsuUser {
@@ -107,8 +126,13 @@ export class OsuApiService {
   private tokenExpiresAt = 0;
   // The token request in flight, shared by every caller that needs one.
   private tokenRequest: Promise<string> | null = null;
-  private freeSlots = MAX_CONCURRENT_REQUESTS;
-  private readonly waiting: (() => void)[] = [];
+  // Token bucket: one request per token, refilled at REQUESTS_PER_MINUTE.
+  private tokens = MAX_BURST;
+  private lastRefillAt = Date.now();
+  // Set by a 429: no request leaves before then.
+  private pausedUntil = 0;
+  private readonly queue: QueuedRequest[] = [];
+  private drainTimer?: NodeJS.Timeout;
 
   getToken(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpiresAt) {
@@ -254,47 +278,86 @@ export class OsuApiService {
     return (await response.json()) as T;
   }
 
-  // Waits for a free slot, and on 429 waits as long as osu! asks
-  // (Retry-After) or longer each time, then tries again.
+  // Waits for the rate limit, and on 429 pauses every request as long as
+  // osu! asks (Retry-After) or longer each time, then tries again.
   private async fetchWithRetry(
     url: string,
     init: RequestInit,
   ): Promise<Response> {
     const path = url.slice(OSU_BASE_URL.length);
     for (let attempt = 0; ; attempt++) {
-      const response = await this.throttled(() => fetch(url, init));
+      await this.acquire();
+      const response = await fetch(url, init);
       if (response.status !== 429 || attempt >= MAX_RETRIES) {
         return response;
       }
       const retryAfter = Number(response.headers.get('retry-after'));
       const delayMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
-      if (delayMs > MAX_RETRY_WAIT_MS) {
-        this.logger.warn(
-          `Rate limited on ${path} for ${Math.round(delayMs / 1000)}s, giving up`,
-        );
-        return response;
-      }
-      this.logger.warn(`Rate limited on ${path}, retrying in ${delayMs}ms`);
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      this.pause(delayMs, path);
     }
   }
 
-  private async throttled<T>(task: () => Promise<T>): Promise<T> {
-    if (this.freeSlots === 0) {
-      await new Promise<void>((resolve) => this.waiting.push(resolve));
-    } else {
-      this.freeSlots--;
+  // Resolves when the request may be sent, in arrival order.
+  private acquire(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      this.queue.push({ resolve, reject });
+      this.drain();
+    });
+  }
+
+  private pause(delayMs: number, path: string): void {
+    const until = Date.now() + delayMs;
+    if (until <= this.pausedUntil) {
+      return;
     }
-    try {
-      return await task();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) {
-        next();
-      } else {
-        this.freeSlots++;
+    this.pausedUntil = until;
+    this.tokens = 0;
+    this.logger.warn(
+      `Rate limited on ${path}: pausing osu! requests for ${Math.round(delayMs / 1000)}s`,
+    );
+    clearTimeout(this.drainTimer);
+    this.drainTimer = undefined;
+    this.drain();
+  }
+
+  // Lets queued requests go as tokens become available.
+  private drain(): void {
+    if (this.drainTimer) {
+      return;
+    }
+    while (this.queue.length > 0) {
+      const now = Date.now();
+      const pausedFor = this.pausedUntil - now;
+      if (pausedFor > MAX_RETRY_WAIT_MS) {
+        const error = new OsuRateLimitedError(new Date(this.pausedUntil));
+        for (const request of this.queue.splice(0)) {
+          request.reject(error);
+        }
+        return;
       }
+      if (pausedFor > 0) {
+        this.drainLater(pausedFor);
+        return;
+      }
+      this.tokens = Math.min(
+        MAX_BURST,
+        this.tokens + (now - this.lastRefillAt) / REQUEST_INTERVAL_MS,
+      );
+      this.lastRefillAt = now;
+      if (this.tokens < 1) {
+        this.drainLater((1 - this.tokens) * REQUEST_INTERVAL_MS);
+        return;
+      }
+      this.tokens--;
+      this.queue.shift()!.resolve();
     }
+  }
+
+  private drainLater(delayMs: number): void {
+    this.drainTimer = setTimeout(() => {
+      this.drainTimer = undefined;
+      this.drain();
+    }, Math.ceil(delayMs));
   }
 
   private async requestToken(

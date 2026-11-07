@@ -21,6 +21,7 @@ import { playerWorldCups } from '../tournaments/world-cups-2026';
 import {
   OsuApiService,
   OsuMod,
+  OsuRateLimitedError,
   OsuScore,
   OsuUser,
 } from '../osu-api/osu-api.service';
@@ -171,14 +172,20 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
       }
       if (this.isFrozen()) {
         await this.freeze();
-      } else if (await this.isSyncDue(state)) {
+      } else if (this.isSyncDue(state)) {
         await this.syncAll();
-      } else if (!this.profilesChecked) {
-        // Once per start: a restricted participant never comes back from
-        // the API, so this would otherwise run every minute.
-        this.profilesChecked = true;
-        if (await this.tournamentsService.hasMissingProfiles()) {
-          await this.runExclusive(() => this.tournamentsService.syncProfiles());
+      } else {
+        // Players added since the last sync (an import, ...).
+        await this.runExclusive(() => this.syncMissingScores());
+        if (!this.profilesChecked) {
+          // Once per start: a restricted participant never comes back from
+          // the API, so this would otherwise run every minute.
+          this.profilesChecked = true;
+          if (await this.tournamentsService.hasMissingProfiles()) {
+            await this.runExclusive(() =>
+              this.tournamentsService.syncProfiles(),
+            );
+          }
         }
       }
     } catch (error) {
@@ -290,8 +297,10 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // Adds a player by osu! id or username, or refreshes it if already there.
-  // A new player's plays are fetched in the background.
-  async addPlayer(user: string): Promise<PlayerDto> {
+  // A new player's plays are fetched in the background, unless
+  // `fetchScores` is false: the scheduler then fetches them within a minute,
+  // one player at a time.
+  async addPlayer(user: string, fetchScores = true): Promise<PlayerDto> {
     this.assertNotFrozen();
     const osuUser = await this.osuApi.getUser(
       /^\d+$/.test(user) ? Number(user) : `@${user}`,
@@ -302,7 +311,10 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         await this.playersRepository.findOneBy({ id: osuUser.id }),
       ),
     );
-    if (!(await this.scoresRepository.existsBy({ playerId: player.id }))) {
+    if (
+      fetchScores &&
+      !(await this.scoresRepository.existsBy({ playerId: player.id }))
+    ) {
       this.syncScores(player.id).catch((error: unknown) =>
         this.logger.warn(
           `Could not fetch the plays of ${player.username}: ${String(error)}`,
@@ -321,7 +333,7 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     for (let page = 1; page <= pages; page++) {
       const ranking = await this.osuApi.getCountryRanking('FR', page);
       for (const entry of ranking.slice(0, count - imported.length)) {
-        imported.push(await this.addPlayer(String(entry.user.id)));
+        imported.push(await this.addPlayer(String(entry.user.id), false));
       }
       if (ranking.length < RANKING_PAGE_SIZE) {
         break;
@@ -361,43 +373,23 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     this.topScores = undefined;
   }
 
-  // Due when the last sync is older than the interval, or a player has
-  // never been synced.
-  private async isSyncDue(state: SyncState): Promise<boolean> {
-    const [players, synced] = await Promise.all([
-      this.playersRepository.count(),
-      this.scoresRepository.count(),
-    ]);
-    if (players === 0) {
-      return false;
-    }
+  // Due when the last sync is older than the interval.
+  private isSyncDue(state: SyncState): boolean {
     return (
-      synced < players ||
       !state.lastSyncAt ||
       Date.now() - state.lastSyncAt.getTime() > SYNC_INTERVAL_MS
     );
   }
 
   private async runSync(): Promise<void> {
-    const started = Date.now();
-    const queue = await this.playersRepository.find();
-    const total = queue.length;
-    let failed = 0;
-    const worker = async () => {
-      for (let player = queue.pop(); player; player = queue.pop()) {
-        try {
-          await this.refresh(player);
-          await this.syncScores(player.id);
-        } catch (error) {
-          // One failing player shouldn't stop the others.
-          failed++;
-          this.logger.warn(
-            `Could not sync ${player.username}: ${String(error)}`,
-          );
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: SYNC_CONCURRENCY }, () => worker()));
+    const players = await this.playersRepository.find();
+    if (players.length === 0) {
+      return;
+    }
+    if (!(await this.syncPlayers(players, true))) {
+      // Not stamped: the next tick tries again once osu! lets us.
+      return;
+    }
     try {
       await this.tournamentsService.syncProfiles();
     } catch (error) {
@@ -409,9 +401,65 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
       ...(await this.loadSyncState()),
       lastSyncAt: new Date(),
     });
+  }
+
+  // Fetches the plays of players that have none stored yet.
+  private async syncMissingScores(): Promise<void> {
+    const [players, synced] = await Promise.all([
+      this.playersRepository.find(),
+      this.scoresRepository.find({ select: { playerId: true } }),
+    ]);
+    const syncedIds = new Set(synced.map((row) => row.playerId));
+    const missing = players.filter((player) => !syncedIds.has(player.id));
+    if (missing.length > 0) {
+      await this.syncPlayers(missing, false);
+    }
+  }
+
+  // Syncs the plays of `players`, and their profiles when `refreshProfiles`.
+  // Returns false if osu! rate limited us for long: the sync stops there.
+  private async syncPlayers(
+    players: Player[],
+    refreshProfiles: boolean,
+  ): Promise<boolean> {
+    const started = Date.now();
+    const queue = [...players];
+    const total = queue.length;
+    let failed = 0;
+    let rateLimited: OsuRateLimitedError | undefined;
+    const worker = async () => {
+      for (
+        let player = queue.pop();
+        player && !rateLimited;
+        player = queue.pop()
+      ) {
+        try {
+          if (refreshProfiles) {
+            await this.refresh(player);
+          }
+          await this.syncScores(player.id);
+        } catch (error) {
+          if (error instanceof OsuRateLimitedError) {
+            rateLimited = error;
+            return;
+          }
+          // One failing player shouldn't stop the others.
+          failed++;
+          this.logger.warn(
+            `Could not sync ${player.username}: ${String(error)}`,
+          );
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: SYNC_CONCURRENCY }, () => worker()));
+    if (rateLimited) {
+      this.logger.warn(`Sync stopped: ${rateLimited.message}`);
+      return false;
+    }
     this.logger.log(
       `Synced ${total - failed}/${total} players in ${Math.round((Date.now() - started) / 1000)}s`,
     );
+    return true;
   }
 
   // Fetches one player's plays and stores them.
