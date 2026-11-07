@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { LegacyModule } from '../legacy/legacy.module';
 import { OsuApiModule } from '../osu-api/osu-api.module';
+import { TournamentsModule } from '../tournaments/tournaments.module';
 import { PlayersController } from './players.controller';
 import { PlayersService } from './players.service';
 import { ScoresController } from './scores.controller';
@@ -16,6 +17,7 @@ import { SyncState } from './sync-state.entity';
     TypeOrmModule.forFeature([Player, PlayerScores, StarRating, SyncState]),
     OsuApiModule,
     LegacyModule,
+    TournamentsModule,
   ],
   controllers: [PlayersController, ScoresController],
   providers: [PlayersService, SnapshotService],

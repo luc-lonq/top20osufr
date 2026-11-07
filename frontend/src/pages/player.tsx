@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
+import { BadgeList } from '@/components/badges'
+import { TournamentList } from '@/components/tournament-list'
 import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
@@ -42,9 +44,7 @@ export function PlayerPage() {
       label: 'Rang pays',
       now: formatRank(p.countryRank),
       before: p.previous ? formatRank(p.previous.countryRank) : null,
-      delta: (
-        <Delta value={rankGain(p.countryRank, p.previous?.countryRank)} />
-      ),
+      delta: <Delta value={rankGain(p.countryRank, p.previous?.countryRank)} />,
     },
     {
       label: 'pp',
@@ -179,8 +179,30 @@ export function PlayerPage() {
         </section>
       </div>
 
+      <section className="space-y-4" aria-labelledby="tournaments-title">
+        <h2 id="tournaments-title" className="text-2xl">
+          Tournois 2026
+        </h2>
+        {p.worldCups.length > 0 && (
+          <ul className="space-y-1">
+            {p.worldCups.map((cup) => (
+              <li key={cup.slug} className="font-medium">
+                Équipe de France, {cup.name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <TournamentList tournaments={p.tournaments} />
+        {p.badges.length > 0 && (
+          <div className="space-y-3 pt-4">
+            <h3 className="text-lg">Badges obtenus en 2026</h3>
+            <BadgeList badges={p.badges} />
+          </div>
+        )}
+      </section>
+
       <Tabs defaultValue="pinned" className="gap-0">
-        <TabsList className="h-11 gap-1 bg-paper-2 p-1">
+        <TabsList className="max-w-full justify-start gap-1 overflow-x-auto bg-paper-2 p-1">
           <TabsTrigger value="pinned" className="h-9 px-4 text-sm">
             Plays épinglées ({scores.data?.pinned.length ?? '…'})
           </TabsTrigger>

@@ -1,5 +1,13 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
+export interface PlayerBadge {
+  awardedAt: string;
+  description: string;
+  imageUrl: string;
+  // The tournament's page, when the badge links to one.
+  url: string | null;
+}
+
 @Entity('players')
 export class Player {
   // osu! user id.
@@ -31,6 +39,10 @@ export class Player {
   // Total playcount, kept for the snapshot taken at the freeze.
   @Column({ default: 0 })
   playCount: number;
+
+  // Profile badges (tournament wins) awarded during the vote year.
+  @Column({ type: 'jsonb', default: [] })
+  badges: PlayerBadge[];
 
   // Sum of the monthly playcounts of the vote year.
   @Column({ default: 0 })

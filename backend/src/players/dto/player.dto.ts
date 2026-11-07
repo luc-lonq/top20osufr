@@ -1,4 +1,7 @@
 import { LegacySnapshot } from '../../legacy/legacy.service';
+import type { PlayerTournament } from '../../tournaments/player-tournaments';
+import type { WorldCup } from '../../tournaments/world-cups-2026';
+import type { PlayerBadge } from '../player.entity';
 
 export interface PlayerDto {
   id: number;
@@ -22,6 +25,12 @@ export interface PlayerDto {
   previous: Omit<LegacySnapshot, 'osuId' | 'username'> | null;
   // Place in the 2025 top 20, null when not in it.
   previousTopRank: number | null;
+  // Tournament badges awarded during the vote year.
+  badges: PlayerBadge[];
+  // French tournaments of the vote year the player took part in.
+  tournaments: PlayerTournament[];
+  // World cups of the vote year where the player was in the French team.
+  worldCups: Pick<WorldCup, 'slug' | 'name'>[];
 }
 
 // One place of the 2025 top 20.

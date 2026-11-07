@@ -15,6 +15,9 @@ import {
   VOTE_YEAR,
 } from '../common/vote-rules';
 import { LegacyService } from '../legacy/legacy.service';
+import { playerTournaments } from '../tournaments/player-tournaments';
+import { TournamentsService } from '../tournaments/tournaments.service';
+import { playerWorldCups } from '../tournaments/world-cups-2026';
 import {
   OsuApiService,
   OsuMod,
@@ -67,6 +70,8 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   private syncTimer?: NodeJS.Timeout;
   // The full sync in progress, if any.
   private syncing?: Promise<void>;
+  // Whether this start already looked for missing tournament profiles.
+  private profilesChecked = false;
   // Per-player plays fetches in progress, shared by concurrent callers.
   private readonly scoreSyncs = new Map<number, Promise<PlayerScoresDto>>();
   // Best plays of all players, built from the stored rows; dropped
@@ -85,6 +90,7 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     @InjectRepository(SyncState)
     private readonly syncStateRepository: Repository<SyncState>,
     private readonly snapshotService: SnapshotService,
+    private readonly tournamentsService: TournamentsService,
     private readonly osuApi: OsuApiService,
     private readonly legacyService: LegacyService,
   ) {}
@@ -167,6 +173,13 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         await this.freeze();
       } else if (await this.isSyncDue(state)) {
         await this.syncAll();
+      } else if (!this.profilesChecked) {
+        // Once per start: a restricted participant never comes back from
+        // the API, so this would otherwise run every minute.
+        this.profilesChecked = true;
+        if (await this.tournamentsService.hasMissingProfiles()) {
+          await this.runExclusive(() => this.tournamentsService.syncProfiles());
+        }
       }
     } catch (error) {
       this.logger.error(`Scheduled sync failed: ${String(error)}`);
@@ -385,6 +398,13 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     };
     await Promise.all(Array.from({ length: SYNC_CONCURRENCY }, () => worker()));
+    try {
+      await this.tournamentsService.syncProfiles();
+    } catch (error) {
+      this.logger.warn(
+        `Could not sync the tournament participants: ${String(error)}`,
+      );
+    }
     await this.syncStateRepository.save({
       ...(await this.loadSyncState()),
       lastSyncAt: new Date(),
@@ -523,6 +543,14 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         .filter((month) => month.start_date.startsWith(`${VOTE_YEAR}-`))
         .reduce((sum, month) => sum + month.count, 0),
       isRestricted: osuUser.is_restricted ?? false,
+      badges: (osuUser.badges ?? [])
+        .filter((badge) => badge.awarded_at.startsWith(`${VOTE_YEAR}-`))
+        .map((badge) => ({
+          awardedAt: badge.awarded_at,
+          description: badge.description,
+          imageUrl: badge['image@2x_url'] ?? badge.image_url,
+          url: badge.url || null,
+        })),
     });
     if (!player.eligibilityOverridden) {
       player.eligible = meetsPlayCountRule(player);
@@ -567,6 +595,8 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         playCount: snapshot.playCount,
       },
       previousTopRank: previousTopRank(player.id),
+      tournaments: playerTournaments(player.id),
+      worldCups: playerWorldCups(player.id),
     };
   }
 }

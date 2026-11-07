@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { LegacyModule } from './legacy/legacy.module';
 import { PlayersModule } from './players/players.module';
+import { TournamentsModule } from './tournaments/tournaments.module';
 import { VotesModule } from './votes/votes.module';
 
 @Module({
@@ -23,6 +24,7 @@ import { VotesModule } from './votes/votes.module';
     AuthModule,
     LegacyModule,
     PlayersModule,
+    TournamentsModule,
     VotesModule,
   ],
   controllers: [AppController],

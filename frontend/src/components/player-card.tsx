@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { BadgeStrip } from '@/components/badges'
 import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
@@ -96,6 +97,11 @@ export function PlayerCard({
             <p className="mt-0.5 text-sm text-ink-2">
               {formatPlace(player.previousTopRank)} du top 20 2025
             </p>
+          )}
+          {player.badges.length > 0 && (
+            <div className="mt-2">
+              <BadgeStrip badges={player.badges} />
+            </div>
           )}
         </div>
       </div>

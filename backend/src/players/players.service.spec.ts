@@ -7,6 +7,7 @@ import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
 import { DATA_FREEZE_AT } from '../common/vote-rules';
+import { TournamentsService } from '../tournaments/tournaments.service';
 import { PlayersService } from './players.service';
 import { SnapshotService } from './snapshot.service';
 import { SyncState } from './sync-state.entity';
@@ -17,6 +18,21 @@ function osuUser(yearPlayCount: number): OsuUser {
     username: 'player',
     country_code: 'FR',
     avatar_url: '',
+    badges: [
+      {
+        awarded_at: '2025-06-01T00:00:00Z',
+        description: 'Old Tournament Winner',
+        image_url: 'old.png',
+        url: '',
+      },
+      {
+        awarded_at: '2026-03-01T00:00:00Z',
+        description: 'French Tournament 2026 Winner',
+        image_url: 'ft.png',
+        'image@2x_url': 'ft@2x.png',
+        url: 'https://osu.ppy.sh/community/forums/topics/1',
+      },
+    ],
     monthly_playcounts: [
       { start_date: '2025-12-01', count: 99_999 },
       { start_date: '2026-03-01', count: yearPlayCount },
@@ -126,6 +142,13 @@ describe('PlayersService', () => {
         { provide: SnapshotService, useValue: snapshotService },
         { provide: OsuApiService, useValue: osuApi },
         {
+          provide: TournamentsService,
+          useValue: {
+            syncProfiles: () => Promise.resolve(),
+            hasMissingProfiles: () => Promise.resolve(false),
+          },
+        },
+        {
           provide: LegacyService,
           useValue: { getSnapshot: () => null },
         },
@@ -140,6 +163,19 @@ describe('PlayersService', () => {
     const player = await service.addPlayer('1');
     expect(player.yearPlayCount).toBe(6_000);
     expect(player.votable).toBe(true);
+  });
+
+  it('keeps only the badges awarded during the vote year', async () => {
+    osuApi.getUser.mockResolvedValue(osuUser(6_000));
+    const player = await service.addPlayer('1');
+    expect(player.badges).toEqual([
+      {
+        awardedAt: '2026-03-01T00:00:00Z',
+        description: 'French Tournament 2026 Winner',
+        imageUrl: 'ft@2x.png',
+        url: 'https://osu.ppy.sh/community/forums/topics/1',
+      },
+    ]);
   });
 
   it('makes a player under 5000 playcount ineligible', async () => {

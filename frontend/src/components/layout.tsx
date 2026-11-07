@@ -26,6 +26,7 @@ export function Layout() {
     { to: '/', label: 'Accueil' },
     { to: '/players', label: 'Joueurs' },
     { to: '/scores', label: 'Top plays' },
+    { to: '/tournaments', label: 'Tournois' },
     { to: '/vote', label: 'Voter' },
     ...(user?.isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
   ]

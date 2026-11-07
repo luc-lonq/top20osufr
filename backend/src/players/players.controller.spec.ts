@@ -7,6 +7,7 @@ import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
 import { PlayersController } from './players.controller';
+import { TournamentsService } from '../tournaments/tournaments.service';
 import { PlayersService } from './players.service';
 import { SnapshotService } from './snapshot.service';
 import { SyncState } from './sync-state.entity';
@@ -25,6 +26,13 @@ describe('PlayersController', () => {
         { provide: getRepositoryToken(SyncState), useValue: {} },
         { provide: SnapshotService, useValue: {} },
         { provide: OsuApiService, useValue: {} },
+        {
+          provide: TournamentsService,
+          useValue: {
+            syncProfiles: () => Promise.resolve(),
+            hasMissingProfiles: () => Promise.resolve(false),
+          },
+        },
         { provide: LegacyService, useValue: {} },
         { provide: JwtService, useValue: {} },
       ],

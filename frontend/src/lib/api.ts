@@ -36,6 +36,65 @@ export interface Player {
   } | null
   // Place in the 2025 top 20, null when not in it.
   previousTopRank: number | null
+  // Tournament badges awarded during 2026.
+  badges: PlayerBadge[]
+  // French tournaments of 2026 the player took part in.
+  tournaments: PlayerTournament[]
+  // World cups of 2026 where the player was in the French team.
+  worldCups: { slug: string; name: string }[]
+}
+
+export interface PlayerTournament {
+  slug: string
+  name: string
+  startDate: string | null
+  endDate: string | null
+  url: string
+  format: string
+  participants: number
+  // Final place [from, to]; null when out in the qualifiers.
+  placement: [number, number] | null
+  // Rank in the qualifiers, when the tournament had some.
+  seed: number | null
+}
+
+export interface PlayerBadge {
+  awardedAt: string
+  description: string
+  imageUrl: string
+  // The tournament's page, when the badge links to one.
+  url: string | null
+}
+
+// One participant's result in a tournament.
+export interface TournamentStanding {
+  osuId: number
+  username: string
+  avatarUrl: string
+  countryCode: string | null
+  // Final place [from, to]; null when out in the qualifiers.
+  placement: [number, number] | null
+  seed: number | null
+  // In this year's candidate list (has a player page).
+  isCandidate: boolean
+}
+
+// A world cup's French team.
+export interface WorldCup {
+  slug: string
+  name: string
+  team: Omit<TournamentStanding, 'placement' | 'seed'>[]
+}
+
+export interface Tournament {
+  slug: string
+  name: string
+  startDate: string | null
+  endDate: string | null
+  url: string
+  format: string
+  hasQualifiers: boolean
+  results: TournamentStanding[]
 }
 
 // When the osu! data was last synced, and its freeze for the vote.
@@ -183,6 +242,8 @@ export const api = {
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
   topScores: () => request<TopScore[]>('/scores'),
   syncStatus: () => request<SyncStatus>('/players/sync-status'),
+  tournaments: () => request<Tournament[]>('/tournaments'),
+  worldCups: () => request<WorldCup[]>('/tournaments/world-cups'),
   previousTop: () => request<PreviousTopEntry[]>('/players/previous-top'),
   addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
   importPlayers: (count: number) =>

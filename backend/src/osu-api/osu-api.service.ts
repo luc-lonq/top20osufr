@@ -28,6 +28,7 @@ export interface OsuUser {
   cover?: { url: string | null };
   cover_url?: string | null;
   is_restricted?: boolean;
+  badges?: OsuBadge[];
   monthly_playcounts?: { start_date: string; count: number }[];
   statistics: {
     global_rank: number | null;
@@ -35,6 +36,16 @@ export interface OsuUser {
     pp: number;
     play_count: number;
   };
+}
+
+// A profile badge, mostly given to tournament winners.
+export interface OsuBadge {
+  awarded_at: string;
+  description: string;
+  image_url: string;
+  'image@2x_url'?: string;
+  // Usually the tournament's forum topic.
+  url: string | null;
 }
 
 export interface OsuScore {
@@ -77,6 +88,11 @@ export interface OsuBeatmapAttributes {
   star_rating: number;
   max_combo: number;
 }
+
+export type OsuUserCompact = Pick<
+  OsuUser,
+  'id' | 'username' | 'country_code' | 'avatar_url'
+>;
 
 export interface OsuRankingEntry {
   pp: number;
@@ -177,6 +193,15 @@ export class OsuApiService {
       body: { mods, ruleset: 'osu' },
     });
     return result?.attributes ?? null;
+  }
+
+  // Up to 50 users' public profiles in one request.
+  async getUsers(ids: number[]): Promise<OsuUserCompact[]> {
+    const params = new URLSearchParams(ids.map((id) => ['ids[]', String(id)]));
+    const result = await this.get<{ users: OsuUserCompact[] }>(
+      `/users?${params}`,
+    );
+    return result?.users ?? [];
   }
 
   // One page (50 players) of a country's osu!standard pp ranking.
