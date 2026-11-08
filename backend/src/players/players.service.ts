@@ -7,7 +7,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { FindOptionsWhere, ILike, In, Repository } from 'typeorm';
 import { PREVIOUS_TOP_20, previousTopRank } from '../common/previous-top';
 import {
   DATA_FREEZE_AT,
@@ -27,6 +27,7 @@ import {
 } from '../osu-api/osu-api.service';
 import {
   AdminBadgeDto,
+  PageDto,
   PlayerDto,
   PlayerScoresDto,
   PreviousTopEntryDto,
@@ -105,6 +106,42 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     });
     const hidden = await this.hiddenBadges();
     return players.map((player) => this.toDto(player, hidden));
+  }
+
+  // One page of the players, by pp. `votableOnly` keeps the players who
+  // can receive votes (eligible and not restricted), `search` those whose
+  // username contains it, `ids` only those players.
+  async getPlayersPage(query: {
+    offset: number;
+    limit: number;
+    votableOnly?: boolean;
+    search?: string;
+    ids?: number[];
+  }): Promise<PageDto<PlayerDto>> {
+    const where: FindOptionsWhere<Player> = {};
+    if (query.votableOnly) {
+      where.eligible = true;
+      where.isRestricted = false;
+    }
+    if (query.search) {
+      // % and _ are wildcards in LIKE: match them literally.
+      where.username = ILike(`%${query.search.replace(/[\\%_]/g, '\\$&')}%`);
+    }
+    if (query.ids) {
+      where.id = In(query.ids);
+    }
+    const [players, total] = await this.playersRepository.findAndCount({
+      where,
+      // By id too, so pages don't overlap between equal pp.
+      order: { pp: 'DESC', id: 'ASC' },
+      skip: query.offset,
+      take: query.limit,
+    });
+    const hidden = await this.hiddenBadges();
+    return {
+      items: players.map((player) => this.toDto(player, hidden)),
+      total,
+    };
   }
 
   async getPlayer(id: number): Promise<PlayerDto> {
@@ -257,6 +294,17 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // Best pp plays of the vote year across all players, from the database.
+  async getTopScoresPage(
+    offset: number,
+    limit: number,
+  ): Promise<PageDto<TopScoreDto>> {
+    const scores = await this.getTopScores();
+    return {
+      items: scores.slice(offset, offset + limit),
+      total: scores.length,
+    };
+  }
+
   async getTopScores(): Promise<TopScoreDto[]> {
     if (this.topScores) {
       return this.topScores;
@@ -348,10 +396,9 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // Admin: syncs everyone now instead of waiting for the next run.
-  async refreshAll(): Promise<PlayerDto[]> {
+  async refreshAll(): Promise<void> {
     this.assertNotFrozen();
     await this.syncAll();
-    return this.getPlayers();
   }
 
   async updatePlayer(id: number, update: UpdatePlayerDto): Promise<PlayerDto> {
@@ -705,16 +752,28 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.ineligibilityReasons(player).length === 0;
   }
 
-  // Admin: every badge of the players, the latest first.
-  async getBadges(): Promise<AdminBadgeDto[]> {
+  // The players' badges with who won them, the latest first. The site
+  // gets the French players' visible badges; the admin every badge.
+  async getBadges(admin = false): Promise<AdminBadgeDto[]> {
     const [players, hidden] = await Promise.all([
       this.playersRepository.find(),
       this.hiddenBadges(),
     ]);
     const badges = new Map<string, AdminBadgeDto>();
     for (const player of players) {
+      if (!admin && player.countryCode !== 'FR') {
+        continue;
+      }
       for (const badge of player.badges) {
-        const winner = { id: player.id, username: player.username };
+        if (!admin && hidden.has(badge.imageUrl)) {
+          continue;
+        }
+        const winner = {
+          id: player.id,
+          username: player.username,
+          avatarUrl: player.avatarUrl,
+          countryCode: player.countryCode,
+        };
         const known = badges.get(badge.imageUrl);
         if (known) {
           known.winners.push(winner);
@@ -741,7 +800,7 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     } else {
       await this.hiddenBadgesRepository.delete({ imageUrl });
     }
-    return this.getBadges();
+    return this.getBadges(true);
   }
 
   private async hiddenBadges(): Promise<Set<string>> {

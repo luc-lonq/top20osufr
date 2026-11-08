@@ -11,17 +11,24 @@ import type { AdminBadgeDto, UpdateBadgeDto } from './dto/player.dto';
 import { PlayersService } from './players.service';
 
 @Controller('badges')
-@UseGuards(AdminGuard)
 export class BadgesController {
   constructor(private readonly playersService: PlayersService) {}
 
-  // Every badge of the players, hidden ones included.
+  // The French players' visible badges, for the tournaments page.
   @Get()
   getBadges(): Promise<AdminBadgeDto[]> {
     return this.playersService.getBadges();
   }
 
+  // Every badge of the players, hidden ones included.
+  @Get('admin')
+  @UseGuards(AdminGuard)
+  getAdminBadges(): Promise<AdminBadgeDto[]> {
+    return this.playersService.getBadges(true);
+  }
+
   @Patch()
+  @UseGuards(AdminGuard)
   updateBadge(@Body() body: UpdateBadgeDto): Promise<AdminBadgeDto[]> {
     if (
       typeof body?.imageUrl !== 'string' ||

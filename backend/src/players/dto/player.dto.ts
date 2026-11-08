@@ -33,10 +33,11 @@ export interface PlayerDto {
   worldCups: Pick<WorldCup, 'slug' | 'name'>[];
 }
 
-// A badge in the admin list, with who won it.
+// A badge with who won it (teammates share a badge).
 export interface AdminBadgeDto extends PlayerBadge {
+  // Hidden by an admin; only the admin list has hidden badges.
   hidden: boolean;
-  winners: { id: number; username: string }[];
+  winners: Pick<PlayerDto, 'id' | 'username' | 'avatarUrl' | 'countryCode'>[];
 }
 
 export interface UpdateBadgeDto {
@@ -85,6 +86,13 @@ export interface ScoreDto {
 }
 
 // A play from the all-players ranking, with who set it.
+// One page of a long list, for infinite scroll.
+export interface PageDto<T> {
+  items: T[];
+  // Size of the whole list.
+  total: number;
+}
+
 export interface TopScoreDto extends ScoreDto {
   player: Pick<PlayerDto, 'id' | 'username' | 'avatarUrl' | 'countryCode'>;
 }

@@ -8,9 +8,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SessionUser } from '../auth/session-user';
 import { POINT_TIERS } from '../common/vote-rules';
+import type { PageDto } from '../players/dto/player.dto';
 import { PlayersService } from '../players/players.service';
 import { Ballot, BallotEntry } from './ballot.entity';
 import {
+  AdminBallotDto,
   BallotDto,
   BallotEntryDto,
   ResultDto,
@@ -60,11 +62,33 @@ export class VotesService {
     return toDto(ballot);
   }
 
-  async getBallots(): Promise<BallotDto[]> {
-    const ballots = await this.ballotsRepository.find({
-      order: { createdAt: 'ASC' },
-    });
-    return ballots.map(toDto);
+  // Admin: one page of the ballots, oldest first.
+  async getBallots(
+    offset: number,
+    limit: number,
+  ): Promise<PageDto<AdminBallotDto>> {
+    const [[ballots, total], players] = await Promise.all([
+      this.ballotsRepository.findAndCount({
+        order: { createdAt: 'ASC', id: 'ASC' },
+        skip: offset,
+        take: limit,
+      }),
+      this.playersService.getPlayers(),
+    ]);
+    const usernames = new Map(players.map((p) => [p.id, p.username]));
+    return {
+      items: ballots.map((ballot) => {
+        const dto = toDto(ballot);
+        return {
+          ...dto,
+          entries: dto.entries.map((entry) => ({
+            ...entry,
+            username: usernames.get(entry.playerId) ?? null,
+          })),
+        };
+      }),
+      total,
+    };
   }
 
   async setExcluded(id: number, excluded: boolean): Promise<BallotDto> {

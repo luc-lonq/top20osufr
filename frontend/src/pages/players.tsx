@@ -1,21 +1,26 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { PlayerCard } from '@/components/player-card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { api } from '@/lib/api'
+import { useLoadMore } from '@/hooks/use-load-more'
+import { api, nextPageOffset } from '@/lib/api'
 
 export function PlayersPage() {
   const [votableOnly, setVotableOnly] = useState(false)
-  const { data: players, isPending, error } = useQuery({
-    queryKey: ['players'],
-    queryFn: api.players,
-  })
-
-  const shown = (players ?? [])
-    .filter((p) => !votableOnly || p.votable)
-    // Players without pp go last.
-    .sort((a, b) => (b.pp ?? -Infinity) - (a.pp ?? -Infinity))
+  // By pp, 50 at a time: the next page loads near the end of the list.
+  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useInfiniteQuery({
+      queryKey: ['players', 'page', votableOnly],
+      queryFn: ({ pageParam }) => api.players(pageParam, { votableOnly }),
+      initialPageParam: 0,
+      getNextPageParam: nextPageOffset,
+    })
+  const shown = data?.pages.flatMap((page) => page.items) ?? []
+  const sentinel = useLoadMore(
+    fetchNextPage,
+    hasNextPage && !isFetchingNextPage,
+  )
 
   return (
     <div className="space-y-8">
@@ -44,7 +49,9 @@ export function PlayersPage() {
           <PlayerCard key={player.id} player={player} position={index + 1} />
         ))}
       </div>
-      {players && shown.length === 0 && (
+      {isFetchingNextPage && <Skeleton className="h-60 w-full" />}
+      <div ref={sentinel} className="h-px" aria-hidden />
+      {data && shown.length === 0 && (
         <p className="py-8 text-ink-3">Aucun joueur ne correspond.</p>
       )}
     </div>

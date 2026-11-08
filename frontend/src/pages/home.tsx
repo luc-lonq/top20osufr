@@ -128,11 +128,10 @@ function PointsTable() {
   if (isPending || !tiers) {
     return <Skeleton className="h-28 w-full max-w-md" />
   }
-  let first = 1
-  const rows = tiers.map((tier: PointTier) => {
-    const row = { places: placesLabel(first, tier.slots), points: tier.points }
-    first += tier.slots
-    return row
+  const rows = tiers.map((tier: PointTier, index) => {
+    const first =
+      1 + tiers.slice(0, index).reduce((sum, t) => sum + t.slots, 0)
+    return { places: placesLabel(first, tier.slots), points: tier.points }
   })
   return (
     <table className="w-full max-w-md text-sm">

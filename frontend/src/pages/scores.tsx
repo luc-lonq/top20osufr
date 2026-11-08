@@ -1,35 +1,23 @@
-import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { ScoreList } from '@/components/score-list'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api } from '@/lib/api'
-
-const FIRST_BATCH = 50
-const NEXT_BATCH = 10
+import { useLoadMore } from '@/hooks/use-load-more'
+import { api, nextPageOffset } from '@/lib/api'
 
 export function ScoresPage() {
-  const { data: scores, isPending, error } = useQuery({
-    queryKey: ['scores'],
-    queryFn: api.topScores,
-  })
-  const [shown, setShown] = useState(FIRST_BATCH)
-  const sentinel = useRef<HTMLDivElement>(null)
-  const hasMore = scores !== undefined && shown < scores.length
-
-  // Reaching the bottom of the list shows the next plays.
-  useEffect(() => {
-    const element = sentinel.current
-    if (!element || !hasMore) {
-      return
-    }
-    const observer = new IntersectionObserver((entries) => {
-      if (entries[0].isIntersecting) {
-        setShown((count) => count + NEXT_BATCH)
-      }
+  // 50 plays at a time: the next ones load near the end of the list.
+  const { data, isPending, error, hasNextPage, isFetchingNextPage, fetchNextPage } =
+    useInfiniteQuery({
+      queryKey: ['scores'],
+      queryFn: ({ pageParam }) => api.topScores(pageParam),
+      initialPageParam: 0,
+      getNextPageParam: nextPageOffset,
     })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [hasMore, shown])
+  const scores = data?.pages.flatMap((page) => page.items)
+  const sentinel = useLoadMore(
+    fetchNextPage,
+    hasNextPage && !isFetchingNextPage,
+  )
 
   return (
     <div className="space-y-8">
@@ -51,12 +39,13 @@ export function ScoresPage() {
       )}
       {scores && (
         <ScoreList
-          scores={scores.slice(0, shown)}
+          scores={scores}
           numbered
           emptyLabel="Aucune play trouvée."
         />
       )}
-      {hasMore && <div ref={sentinel} className="h-px" aria-hidden />}
+      {isFetchingNextPage && <Skeleton className="h-24 w-full" />}
+      <div ref={sentinel} className="h-px" aria-hidden />
     </div>
   )
 }

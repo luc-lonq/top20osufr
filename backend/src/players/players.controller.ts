@@ -9,12 +9,15 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from '../auth/auth.guard';
+import { parsePage } from '../common/pagination';
 import type {
   AddPlayerDto,
   ImportPlayersDto,
+  PageDto,
   PlayerDto,
   PlayerScoresDto,
   PreviousTopEntryDto,
@@ -27,9 +30,27 @@ import { PlayersService } from './players.service';
 export class PlayersController {
   constructor(private readonly playersService: PlayersService) {}
 
+  // The players by pp, 50 at a time as lists scroll. Filters:
+  // votable=true, q (part of the username), ids=1,2,3 (those players).
   @Get()
-  getPlayers(): Promise<PlayerDto[]> {
-    return this.playersService.getPlayers();
+  getPlayers(
+    @Query('offset') offset?: string,
+    @Query('limit') limit?: string,
+    @Query('votable') votable?: string,
+    @Query('q') search?: string,
+    @Query('ids') ids?: string,
+  ): Promise<PageDto<PlayerDto>> {
+    const page = parsePage(offset, limit, 50);
+    const idList = ids?.split(',').map(Number);
+    if (idList?.some((id) => !Number.isInteger(id))) {
+      throw new BadRequestException('ids must be osu! ids');
+    }
+    return this.playersService.getPlayersPage({
+      ...page,
+      votableOnly: votable === 'true',
+      search: search?.trim() || undefined,
+      ids: idList,
+    });
   }
 
   // When the data was last synced, and the freeze for the vote.
@@ -76,7 +97,8 @@ export class PlayersController {
 
   @Post('refresh')
   @UseGuards(AdminGuard)
-  refreshAll(): Promise<PlayerDto[]> {
+  @HttpCode(204)
+  refreshAll(): Promise<void> {
     return this.playersService.refreshAll();
   }
 

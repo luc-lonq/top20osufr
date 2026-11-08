@@ -66,11 +66,12 @@ export interface PlayerBadge {
   url: string | null
 }
 
-// A badge in the admin list, with who won it.
+// A badge with who won it (teammates share a badge).
 export interface AdminBadge extends PlayerBadge {
-  // Hidden by an admin: left out everywhere on the site.
+  // Hidden by an admin: left out everywhere on the site. Only the admin
+  // list has hidden badges.
   hidden: boolean
-  winners: { id: number; username: string }[]
+  winners: Pick<Player, 'id' | 'username' | 'avatarUrl' | 'countryCode'>[]
 }
 
 // One participant's result in a tournament.
@@ -152,6 +153,24 @@ export interface Score {
 }
 
 // A play from the all-players ranking, with who set it.
+// One page of a long list, for infinite scroll.
+export interface Page<T> {
+  items: T[]
+  // Size of the whole list.
+  total: number
+}
+
+// Offset of the next page, or undefined when everything is loaded.
+export function nextPageOffset<T>(
+  lastPage: Page<T>,
+  pages: Page<T>[],
+): number | undefined {
+  const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+  return loaded < lastPage.total && lastPage.items.length > 0
+    ? loaded
+    : undefined
+}
+
 export interface TopScore extends Score {
   player: Pick<Player, 'id' | 'username' | 'avatarUrl' | 'countryCode'>
 }
@@ -180,6 +199,11 @@ export interface Ballot {
   entries: BallotEntry[]
   createdAt: string
   updatedAt: string
+}
+
+// A ballot in the admin list, with its players' usernames.
+export interface AdminBallot extends Omit<Ballot, 'entries'> {
+  entries: (BallotEntry & { username: string | null })[]
 }
 
 export interface Result {
@@ -244,10 +268,22 @@ export const api = {
   me: () => request<SessionUser>('/auth/me'),
   logout: () => send<void>('POST', '/auth/logout'),
 
-  players: () => request<Player[]>('/players'),
+  // 50 players by pp from `offset`. `search` matches part of the
+  // username, `ids` asks for those players only.
+  players: (
+    offset: number,
+    filters: { votableOnly?: boolean; search?: string; ids?: number[] } = {},
+  ) => {
+    const params = new URLSearchParams({ offset: String(offset), limit: '50' })
+    if (filters.votableOnly) params.set('votable', 'true')
+    if (filters.search) params.set('q', filters.search)
+    if (filters.ids) params.set('ids', filters.ids.join(','))
+    return request<Page<Player>>(`/players?${params}`)
+  },
   player: (id: number) => request<Player>(`/players/${id}`),
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
-  topScores: () => request<TopScore[]>('/scores'),
+  topScores: (offset: number) =>
+    request<Page<TopScore>>(`/scores?offset=${offset}&limit=50`),
   syncStatus: () => request<SyncStatus>('/players/sync-status'),
   tournaments: () => request<Tournament[]>('/tournaments'),
   worldCups: () => request<WorldCup[]>('/tournaments/world-cups'),
@@ -255,7 +291,7 @@ export const api = {
   addPlayer: (user: string) => send<Player>('POST', '/players', { user }),
   importPlayers: (count: number) =>
     send<Player[]>('POST', '/players/import', { count }),
-  refreshPlayers: () => send<Player[]>('POST', '/players/refresh'),
+  refreshPlayers: () => send<void>('POST', '/players/refresh'),
   // `eligible: null` hands eligibility back to the playcount rule.
   updatePlayer: (
     id: number,
@@ -267,8 +303,11 @@ export const api = {
   myBallot: () => request<Ballot | null>('/votes/me'),
   submitBallot: (entries: BallotEntry[]) =>
     send<Ballot>('PUT', '/votes/me', { entries }),
-  ballots: () => request<Ballot[]>('/votes/ballots'),
+  ballots: (offset: number) =>
+    request<Page<AdminBallot>>(`/votes/ballots?offset=${offset}&limit=50`),
+  // The French players' visible badges.
   badges: () => request<AdminBadge[]>('/badges'),
+  adminBadges: () => request<AdminBadge[]>('/badges/admin'),
   setBadgeHidden: (imageUrl: string, hidden: boolean) =>
     send<AdminBadge[]>('PATCH', '/badges', { imageUrl, hidden }),
   setBallotExcluded: (id: number, excluded: boolean) =>

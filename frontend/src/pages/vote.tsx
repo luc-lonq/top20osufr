@@ -15,8 +15,13 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { DotsSixVerticalIcon, XIcon } from '@phosphor-icons/react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
@@ -24,10 +29,12 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useLoadMore } from '@/hooks/use-load-more'
 import { useSession } from '@/hooks/use-session'
 import {
   api,
   LOGIN_URL,
+  nextPageOffset,
   type Ballot,
   type BallotEntry,
   type Player,
@@ -100,32 +107,53 @@ export function VotePage() {
 
 function BallotForm() {
   const tiers = useQuery({ queryKey: ['tiers'], queryFn: api.tiers })
-  const players = useQuery({ queryKey: ['players'], queryFn: api.players })
   const ballot = useQuery({ queryKey: ['my-ballot'], queryFn: api.myBallot })
+  // The players of a saved ballot, to show them in their places.
+  const placedIds = ballot.data?.entries.map((entry) => entry.playerId) ?? []
+  const placed = useQuery({
+    queryKey: ['players', 'ids', placedIds],
+    queryFn: () => api.players(0, { ids: placedIds }),
+    enabled: placedIds.length > 0,
+  })
 
-  const error = tiers.error ?? players.error ?? ballot.error
+  const error = tiers.error ?? ballot.error ?? placed.error
   if (error) {
     return <p className="text-destructive">{error.message}</p>
   }
-  if (!tiers.data || !players.data || ballot.data === undefined) {
+  if (
+    !tiers.data ||
+    ballot.data === undefined ||
+    (placedIds.length > 0 && !placed.data)
+  ) {
     return <Skeleton className="h-96 w-full" />
   }
   return (
     <BallotEditor
       tiers={tiers.data}
-      players={players.data.filter((player) => player.votable)}
+      placedPlayers={(placed.data?.items ?? []).filter((p) => p.votable)}
       existing={ballot.data}
     />
   )
 }
 
+// The search, once the user stops typing for a moment.
+function useDebounced(value: string, delayMs: number): string {
+  const [debounced, setDebounced] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), delayMs)
+    return () => clearTimeout(timer)
+  }, [value, delayMs])
+  return debounced
+}
+
 function BallotEditor({
   tiers,
-  players,
+  placedPlayers,
   existing,
 }: {
   tiers: PointTier[]
-  players: Player[]
+  // The players of the saved ballot.
+  placedPlayers: Player[]
   existing: Ballot | null
 }) {
   const queryClient = useQueryClient()
@@ -134,6 +162,40 @@ function BallotEditor({
   )
   const [search, setSearch] = useState('')
   const [dragged, setDragged] = useState<Player | null>(null)
+
+  // The votable players by pp, 50 at a time as the list scrolls; the
+  // search runs on the server.
+  const query = useDebounced(search.trim(), 250)
+  const poolPages = useInfiniteQuery({
+    queryKey: ['players', 'vote', query],
+    queryFn: ({ pageParam }) =>
+      api.players(pageParam, { votableOnly: true, search: query }),
+    initialPageParam: 0,
+    getNextPageParam: nextPageOffset,
+  })
+  const sentinel = useLoadMore<HTMLLIElement>(
+    poolPages.fetchNextPage,
+    poolPages.hasNextPage && !poolPages.isFetchingNextPage,
+  )
+
+  const loaded = poolPages.data?.pages.flatMap((page) => page.items) ?? []
+  // Placed players are kept here, so they stay shown when the search
+  // changes the loaded pages.
+  const [placedKnown, setPlacedKnown] = useState(
+    () => new Map(placedPlayers.map((p) => [p.id, p])),
+  )
+  const known = new Map([
+    ...loaded.map((p): [number, Player] => [p.id, p]),
+    ...placedKnown,
+  ])
+
+  // A player taken from the list: loaded now, kept from then on.
+  function keep(playerId: number) {
+    const player = known.get(playerId)
+    if (player && !placedKnown.has(playerId)) {
+      setPlacedKnown((current) => new Map(current).set(playerId, player))
+    }
+  }
 
   const sensors = useSensors(
     // A small distance keeps plain clicks working on draggable cards.
@@ -144,12 +206,15 @@ function BallotEditor({
     useSensor(KeyboardSensor),
   )
 
-  const playersById = new Map(players.map((p) => [p.id, p]))
   const placedIds = new Set(Object.values(placements).flat())
-  const pool = players.filter(
-    (p) =>
-      !placedIds.has(p.id) &&
-      p.username.toLowerCase().includes(search.toLowerCase()),
+  const pool = loaded.filter((p) => !placedIds.has(p.id))
+  // Players matching the search, minus those already placed.
+  const placedMatching = [...placedIds].filter((id) =>
+    known.get(id)?.username.toLowerCase().includes(query.toLowerCase()),
+  ).length
+  const available = Math.max(
+    0,
+    (poolPages.data?.pages[0]?.total ?? 0) - placedMatching,
   )
   const entries: BallotEntry[] = tiers.flatMap((tier) =>
     placements[tier.points].map((playerId) => ({
@@ -176,6 +241,7 @@ function BallotEditor({
   })
 
   function move(playerId: number, to: number | typeof POOL_ID) {
+    keep(playerId)
     setPlacements((current) => {
       const next: Placements = {}
       for (const tier of tiers) {
@@ -205,7 +271,7 @@ function BallotEditor({
 
   function onDragStart(event: DragStartEvent) {
     const data = event.active.data.current as DragData
-    setDragged(playersById.get(data.playerId) ?? null)
+    setDragged(known.get(data.playerId) ?? null)
   }
 
   // Dropped on a placed player: from the list it takes that player's place
@@ -214,6 +280,7 @@ function BallotEditor({
     if (target.playerId === data.playerId) {
       return
     }
+    keep(data.playerId)
     setPlacements((current) => {
       const next: Placements = { ...current }
       next[target.points] = current[target.points].map((id) =>
@@ -308,7 +375,7 @@ function BallotEditor({
                 tier={tier}
                 firstPlace={firstPlaces.get(tier.points) ?? 1}
                 players={placements[tier.points]
-                  .map((id) => playersById.get(id))
+                  .map((id) => known.get(id))
                   .filter((p): p is Player => p !== undefined)}
                 onRemove={(playerId) => move(playerId, POOL_ID)}
               />
@@ -323,7 +390,7 @@ function BallotEditor({
             <div className="flex items-baseline justify-between gap-3">
               <h2 className="text-xl">Joueurs</h2>
               <span className="text-sm text-ink-3">
-                {pool.length} disponibles
+                {available} disponibles
               </span>
             </div>
             <Input
@@ -344,6 +411,15 @@ function BallotEditor({
                   </DraggablePlayer>
                 </li>
               ))}
+              {(poolPages.isPending || poolPages.isFetchingNextPage) && (
+                <li>
+                  <Skeleton className="h-10 w-full" />
+                </li>
+              )}
+              {poolPages.data && pool.length === 0 && (
+                <li className="py-2 text-sm text-ink-3">Aucun joueur.</li>
+              )}
+              <li ref={sentinel} className="h-px" aria-hidden />
             </ul>
             <p className="text-sm text-ink-2">
               Astuce : un clic place le joueur à la première place libre. Glisse

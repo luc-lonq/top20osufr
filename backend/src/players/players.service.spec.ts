@@ -231,6 +231,24 @@ describe('PlayersService', () => {
     expect(scores[0].player).toMatchObject({ id: 1 });
   });
 
+  it('serves the top plays a page at a time', async () => {
+    osuApi.getUser.mockResolvedValue(osuUser(6_000));
+    osuApi.getUserScores.mockImplementation((_id: number, type: string) =>
+      Promise.resolve(
+        type === 'best'
+          ? [1, 2, 3].map((id) =>
+              osuScore(id, 1000 - id, '2026-02-01T10:00:00Z'),
+            )
+          : [],
+      ),
+    );
+    await service.addPlayer('1');
+    await service.syncAll();
+    const page = await service.getTopScoresPage(1, 1);
+    expect(page.items.map((score) => score.id)).toEqual([2]);
+    expect(page.total).toBe(3);
+  });
+
   it('gives hit counts and the map max combo', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
     osuApi.getUserScores.mockResolvedValue([
@@ -294,8 +312,10 @@ describe('PlayersService', () => {
     hiddenBadges = [{ imageUrl: 'late-2025-tournament' }];
     const [player] = await service.getPlayers();
     expect(player.badges.map((b) => b.imageUrl)).toEqual(['2026-tournament']);
-    const badges = await service.getBadges();
-    expect(badges.map((b) => [b.imageUrl, b.hidden])).toEqual([
+    const site = await service.getBadges();
+    expect(site.map((b) => b.imageUrl)).toEqual(['2026-tournament']);
+    const admin = await service.getBadges(true);
+    expect(admin.map((b) => [b.imageUrl, b.hidden])).toEqual([
       ['late-2025-tournament', true],
       ['2026-tournament', false],
     ]);

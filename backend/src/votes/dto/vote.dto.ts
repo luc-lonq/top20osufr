@@ -18,6 +18,11 @@ export interface BallotDto {
   updatedAt: Date;
 }
 
+// A ballot in the admin list: its players' usernames come along.
+export interface AdminBallotDto extends Omit<BallotDto, 'entries'> {
+  entries: (BallotEntryDto & { username: string | null })[];
+}
+
 export interface ResultDto {
   playerId: number;
   username: string;

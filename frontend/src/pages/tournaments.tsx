@@ -6,8 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   api,
-  type Player,
-  type PlayerBadge,
+  type AdminBadge,
   type Tournament,
   type TournamentStanding,
   type WorldCup,
@@ -31,9 +30,9 @@ export function TournamentsPage() {
     queryKey: ['world-cups'],
     queryFn: api.worldCups,
   })
-  const players = useQuery({
-    queryKey: ['players'],
-    queryFn: api.players,
+  const badges = useQuery({
+    queryKey: ['badges'],
+    queryFn: api.badges,
   })
   // The open tournament lives in the URL, so it can be linked.
   const [params, setParams] = useSearchParams()
@@ -95,13 +94,13 @@ export function TournamentsPage() {
             )}
           </TabsContent>
           <TabsContent value={BADGES_TAB} className="mt-8">
-            {players.error && (
-              <p className="text-destructive">{players.error.message}</p>
+            {badges.error && (
+              <p className="text-destructive">{badges.error.message}</p>
             )}
-            {players.data ? (
-              <BadgeWinners players={players.data} />
+            {badges.data ? (
+              <BadgeWinners wins={badges.data} />
             ) : (
-              !players.error && <Skeleton className="h-72 w-full" />
+              !badges.error && <Skeleton className="h-72 w-full" />
             )}
           </TabsContent>
         </Tabs>
@@ -133,36 +132,9 @@ function NationalTeams({ cups }: { cups: WorldCup[] }) {
   )
 }
 
-// A badge and the French players who won it (several for a team win).
-interface BadgeWin {
-  badge: PlayerBadge
-  winners: Player[]
-}
-
-// French players' badges of the year, the latest first. A badge is told
-// apart by its image: teammates get the same one.
-function badgeWins(players: Player[]): BadgeWin[] {
-  const wins = new Map<string, BadgeWin>()
-  for (const player of players) {
-    if (player.countryCode !== 'FR') {
-      continue
-    }
-    for (const badge of player.badges) {
-      const win = wins.get(badge.imageUrl)
-      if (win) {
-        win.winners.push(player)
-      } else {
-        wins.set(badge.imageUrl, { badge, winners: [player] })
-      }
-    }
-  }
-  return [...wins.values()].sort((a, b) =>
-    b.badge.awardedAt.localeCompare(a.badge.awardedAt),
-  )
-}
-
-function BadgeWinners({ players }: { players: Player[] }) {
-  const wins = badgeWins(players)
+// The French players' badges of the year, the latest first (grouped by
+// the backend: teammates share a badge).
+function BadgeWinners({ wins }: { wins: AdminBadge[] }) {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -175,7 +147,7 @@ function BadgeWinners({ players }: { players: Player[] }) {
       </div>
       {wins.length > 0 && (
         <ul className="border-t border-rule-2">
-          {wins.map(({ badge, winners }) => (
+          {wins.map(({ winners, ...badge }) => (
             <li
               key={badge.imageUrl}
               className="flex flex-col gap-3 border-b border-rule py-4 sm:flex-row sm:items-center sm:gap-6"

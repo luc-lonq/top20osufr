@@ -1,5 +1,10 @@
 import { TrashIcon } from '@phosphor-icons/react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
@@ -18,9 +23,16 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useLoadMore } from '@/hooks/use-load-more'
 import { useSession } from '@/hooks/use-session'
 import { useSyncStatus } from '@/hooks/use-sync-status'
-import { type AdminBadge, api, type Player, type Result } from '@/lib/api'
+import {
+  type AdminBadge,
+  api,
+  nextPageOffset,
+  type Player,
+  type Result,
+} from '@/lib/api'
 import { formatDate, formatNumber, formatRank } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -65,7 +77,17 @@ export function AdminPage() {
 
 function PlayersAdmin() {
   const queryClient = useQueryClient()
-  const players = useQuery({ queryKey: ['players'], queryFn: api.players })
+  // By pp, 50 at a time as the table scrolls.
+  const players = useInfiniteQuery({
+    queryKey: ['players', 'admin'],
+    queryFn: ({ pageParam }) => api.players(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: nextPageOffset,
+  })
+  const sentinel = useLoadMore(
+    players.fetchNextPage,
+    players.hasNextPage && !players.isFetchingNextPage,
+  )
   const [user, setUser] = useState('')
   const [importCount, setImportCount] = useState(100)
   const sync = useSyncStatus()
@@ -191,15 +213,25 @@ function PlayersAdmin() {
                 </TableCell>
               </TableRow>
             )}
-            {players.data?.map((player) => (
-              <PlayerAdminRow
-                key={player.id}
-                player={player}
-                onChanged={invalidate}
-              />
-            ))}
+            {players.data?.pages
+              .flatMap((page) => page.items)
+              .map((player) => (
+                <PlayerAdminRow
+                  key={player.id}
+                  player={player}
+                  onChanged={invalidate}
+                />
+              ))}
+            {players.isFetchingNextPage && (
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <Skeleton className="h-8 w-full" />
+                </TableCell>
+              </TableRow>
+            )}
           </TableBody>
         </Table>
+        <div ref={sentinel} className="h-px" aria-hidden />
       </div>
     </div>
   )
@@ -404,8 +436,17 @@ function ResultCard({
 
 function BallotsAdmin() {
   const queryClient = useQueryClient()
-  const ballots = useQuery({ queryKey: ['ballots'], queryFn: api.ballots })
-  const players = useQuery({ queryKey: ['players'], queryFn: api.players })
+  // Oldest first, 50 at a time as the list scrolls.
+  const ballots = useInfiniteQuery({
+    queryKey: ['ballots'],
+    queryFn: ({ pageParam }) => api.ballots(pageParam),
+    initialPageParam: 0,
+    getNextPageParam: nextPageOffset,
+  })
+  const sentinel = useLoadMore(
+    ballots.fetchNextPage,
+    ballots.hasNextPage && !ballots.isFetchingNextPage,
+  )
   const setExcluded = useMutation({
     mutationFn: ({ id, excluded }: { id: number; excluded: boolean }) =>
       api.setBallotExcluded(id, excluded),
@@ -422,15 +463,16 @@ function BallotsAdmin() {
   if (ballots.error) {
     return <p className="text-destructive">{ballots.error.message}</p>
   }
-  const usernames = new Map(players.data?.map((p) => [p.id, p.username]))
+  const list = ballots.data.pages.flatMap((page) => page.items)
 
-  if (ballots.data.length === 0) {
+  if (list.length === 0) {
     return <p className="py-8 text-ink-3">Aucun bulletin pour l’instant.</p>
   }
 
   return (
+    <div>
     <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {ballots.data.map((ballot) => (
+      {list.map((ballot) => (
         <li
           key={ballot.id}
           className={cn(
@@ -476,7 +518,7 @@ function BallotsAdmin() {
                     {index + 1}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-medium">
-                    {usernames.get(entry.playerId) ?? `#${entry.playerId}`}
+                    {entry.username ?? `#${entry.playerId}`}
                   </span>
                   <span className="shrink-0 text-xs text-ink-3">
                     {entry.points} pts
@@ -487,6 +529,9 @@ function BallotsAdmin() {
         </li>
       ))}
     </ol>
+    {ballots.isFetchingNextPage && <Skeleton className="mt-4 h-40 w-full" />}
+    <div ref={sentinel} className="h-px" aria-hidden />
+    </div>
   )
 }
 
@@ -494,13 +539,18 @@ function BallotsAdmin() {
 // tournament of late 2025.
 function BadgesAdmin() {
   const queryClient = useQueryClient()
-  const badges = useQuery({ queryKey: ['badges'], queryFn: api.badges })
+  const badges = useQuery({
+    queryKey: ['badges', 'admin'],
+    queryFn: api.adminBadges,
+  })
   const setHidden = useMutation({
     mutationFn: ({ imageUrl, hidden }: { imageUrl: string; hidden: boolean }) =>
       api.setBadgeHidden(imageUrl, hidden),
     onSuccess: (updated) => {
-      queryClient.setQueryData(['badges'], updated)
-      // Players (list and pages) carry their visible badges.
+      queryClient.setQueryData(['badges', 'admin'], updated)
+      // The tournaments page's badges, and the players (list and pages)
+      // carry their visible badges.
+      queryClient.invalidateQueries({ queryKey: ['badges'], exact: true })
       queryClient.invalidateQueries({ queryKey: ['players'] })
     },
     onError: (error) => toast.error(error.message),

@@ -6,12 +6,20 @@ import {
   ParseIntPipe,
   Patch,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard, AuthGuard, CurrentUser } from '../auth/auth.guard';
 import type { SessionUser } from '../auth/session-user';
+import { parsePage } from '../common/pagination';
 import { POINT_TIERS } from '../common/vote-rules';
-import type { BallotDto, ResultsDto, SubmitBallotDto } from './dto/vote.dto';
+import type { PageDto } from '../players/dto/player.dto';
+import type {
+  AdminBallotDto,
+  BallotDto,
+  ResultsDto,
+  SubmitBallotDto,
+} from './dto/vote.dto';
 import { VotesService } from './votes.service';
 
 @Controller('votes')
@@ -40,8 +48,12 @@ export class VotesController {
 
   @Get('ballots')
   @UseGuards(AdminGuard)
-  getBallots(): Promise<BallotDto[]> {
-    return this.votesService.getBallots();
+  getBallots(
+    @Query('offset') offset?: string,
+    @Query('limit') limit?: string,
+  ): Promise<PageDto<AdminBallotDto>> {
+    const page = parsePage(offset, limit, 50);
+    return this.votesService.getBallots(page.offset, page.limit);
   }
 
   @Patch('ballots/:id')
