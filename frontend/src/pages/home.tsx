@@ -4,76 +4,71 @@ import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
-import { api, LOGIN_URL } from '@/lib/api'
+import { api, LOGIN_URL, type PointTier } from '@/lib/api'
 
-// Points given to each of the 20 places of a ballot.
-const LADDER = [10, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2]
-const LADDER_TOTAL = LADDER.reduce((sum, points) => sum + points, 0)
-
-const STEPS = [
-  {
-    title: 'Connecte-toi avec osu!',
-    text: 'Il faut au moins 20 000 de playcount total et être d’un pays francophone.',
-  },
-  {
-    title: 'Place tes joueurs',
-    text: 'Glisse-les sur les 20 places, de 10 à 2 points. Toutes les places doivent être remplies.',
-  },
-  {
-    title: 'Envoie ton bulletin',
-    text: 'Tu peux le modifier ensuite : seul ton dernier bulletin compte.',
-  },
+const WHO_CAN_VOTE = [
+  'Avoir au moins 20 000 de playcount total.',
+  'Être d’un pays francophone : France, Belgique, Suisse, Luxembourg, Canada et les autres pays ayant le français pour langue officielle.',
 ]
 
-const RULES = [
-  'Impossible de voter pour un joueur restricted au moins 6 mois cette année pour cheat.',
-  'Impossible de voter pour un joueur ayant moins de 5 000 de playcount cumulé sur l’année.',
-  'Impossible de voter pour un joueur actuellement restricted.',
-  'Impossible de voter pour un joueur n’ayant jamais été sous les 9 999 BWS durant l’année.',
-  'Il faut au moins 20 000 de playcount total pour pouvoir voter.',
-  'Seuls les francophones peuvent voter : France, Belgique, Suisse, Luxembourg, Canada et les autres pays ayant le français pour langue officielle.',
-  'Il est possible de voter pour un joueur d’Outre-Mer.',
-  'Soyez le plus objectif possible : ce n’est pas un concours de popularité. Les votes «\u00a0troll\u00a0» pourront ne pas être comptés.',
+const WHO_CAN_BE_VOTED = [
+  'Au moins 5 000 de playcount cumulé sur l’année.',
+  'Être top 10k global le 1er janvier 2027 à 00h00',
+  'Ne pas être restricted actuellement, ni l’avoir été 6 mois ou plus cette année pour cheat.',
+  'Les joueurs d’Outre-Mer comptent.',
 ]
-
-const SECTION_HEAD = 'text-[clamp(2rem,4vw,3rem)]'
 
 export function HomePage() {
   return (
-    <div className="space-y-28">
-      <Hero />
-      <Ladder />
-      <Steps />
-      <Rules />
+    <div className="grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+      <div className="space-y-12">
+        <section className="space-y-5">
+          <h1 className="text-page">Top 20 osu! FR 2026</h1>
+          <p className="max-w-[60ch] text-ink-2">
+            Chaque année, la communauté vote pour les 20 joueurs français qui
+            ont le plus marqué la saison. Avant de voter, tu peux regarder les
+            stats des candidats, leur progression depuis le 1er janvier, leurs
+            meilleures plays et leurs résultats en tournoi.
+          </p>
+          <VoteAction />
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-xl">Le bulletin</h2>
+          <p className="max-w-[60ch] text-ink-2">
+            Tu classes 20 joueurs, toutes les places doivent être remplies. Tu
+            bulletin peut être modifié avant la date limite du vote
+          </p>
+          <PointsTable />
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-xl">Qui peut voter</h2>
+          <RuleList rules={WHO_CAN_VOTE} />
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-xl">Pour qui voter</h2>
+          <RuleList rules={WHO_CAN_BE_VOTED} />
+          <p className="max-w-[60ch] text-sm text-ink-2">
+            Sois le plus objectif possible, ce n’est pas un concours de
+            popularité. Les votes «&nbsp;troll&nbsp;» pourront ne pas être
+            comptés.
+          </p>
+        </section>
+      </div>
+
+      <PreviousTop />
     </div>
   )
 }
 
-function Hero() {
-  return (
-    <section className="grid items-start gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <div className="space-y-7 lg:pt-6">
-        <h1 className="max-w-[16ch] text-hero">
-          Le top 20 osu! français de 2026
-        </h1>
-        <p className="max-w-[48ch] text-lg text-ink-2">
-          Consulte les stats des candidats, leur progression depuis le 1er
-          janvier et leurs meilleures plays de l’année, puis vote pour les 20
-          joueurs qui ont le plus marqué 2026.
-        </p>
-        <VoteAction />
-      </div>
-      <PreviousTop />
-    </section>
-  )
-}
-
-// The hero's action follows the session: log in, vote, or why not.
+// The action follows the session: log in, vote, or why not.
 function VoteAction() {
   const { data: user, isPending } = useSession()
   const secondary = (
     <Link to="/players" className="link-spot font-medium">
-      Voir les joueurs
+      Voir les candidats
     </Link>
   )
 
@@ -83,7 +78,7 @@ function VoteAction() {
   if (!user) {
     return (
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-        <Button asChild size="lg">
+        <Button asChild>
           <a href={LOGIN_URL}>Connexion osu! pour voter</a>
         </Button>
         {secondary}
@@ -93,7 +88,7 @@ function VoteAction() {
   if (!user.canVote) {
     return (
       <div className="space-y-4">
-        <p className="max-w-[48ch] text-sm text-ink-2">
+        <p className="max-w-[60ch] text-sm text-ink-2">
           <span className="font-medium text-signal-text">
             Tu ne peux pas voter.
           </span>{' '}
@@ -105,7 +100,7 @@ function VoteAction() {
   }
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-      <Button asChild size="lg">
+      <Button asChild>
         <Link to="/vote">Voter</Link>
       </Button>
       {secondary}
@@ -113,7 +108,65 @@ function VoteAction() {
   )
 }
 
-// Last year's result, beside this year's title.
+// "1re", "3e-4e": the places a tier covers.
+function placesLabel(first: number, slots: number): string {
+  const last = first + slots - 1
+  if (first !== last) {
+    return `${first}e-${last}e`
+  }
+  // "Place" is feminine: 1re, not 1er.
+  return first === 1 ? '1re' : `${first}e`
+}
+
+// Points per place, from the backend's tiers.
+function PointsTable() {
+  const { data: tiers, isPending } = useQuery({
+    queryKey: ['tiers'],
+    queryFn: api.tiers,
+    staleTime: Infinity,
+  })
+  if (isPending || !tiers) {
+    return <Skeleton className="h-28 w-full max-w-md" />
+  }
+  let first = 1
+  const rows = tiers.map((tier: PointTier) => {
+    const row = { places: placesLabel(first, tier.slots), points: tier.points }
+    first += tier.slots
+    return row
+  })
+  return (
+    <table className="w-full max-w-md text-sm">
+      <thead>
+        <tr className="border-b border-rule-2 text-left text-ink-3">
+          <th className="py-1.5 font-normal">Places</th>
+          <th className="py-1.5 text-right font-normal">Points</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.places} className="border-b border-rule">
+            <td className="py-1.5">{row.places}</td>
+            <td className="py-1.5 text-right font-medium tabular-nums">
+              {row.points}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+function RuleList({ rules }: { rules: string[] }) {
+  return (
+    <ul className="max-w-[60ch] list-disc space-y-1.5 pl-5 marker:text-ink-3">
+      {rules.map((rule) => (
+        <li key={rule}>{rule}</li>
+      ))}
+    </ul>
+  )
+}
+
+// Last year's result, beside this year's vote.
 function PreviousTop() {
   const { data: entries, isPending, error } = useQuery({
     queryKey: ['previous-top'],
@@ -122,24 +175,24 @@ function PreviousTop() {
   })
 
   return (
-    <aside className="well p-6" aria-labelledby="previous-top-title">
+    <aside className="well p-5" aria-labelledby="previous-top-title">
       <h2 id="previous-top-title" className="text-xl">
         Le top 20 de 2025
       </h2>
       {error && (
-        <p className="mt-5 text-sm text-signal-text">
+        <p className="mt-4 text-sm text-signal-text">
           Impossible de charger le top 2025.
         </p>
       )}
-      {isPending && <Skeleton className="mt-5 h-96 w-full" />}
+      {isPending && <Skeleton className="mt-4 h-96 w-full" />}
       {entries && (
-        <ol className="mt-5 grid auto-cols-[minmax(0,1fr)] grid-flow-col grid-rows-20 gap-x-6 border-t border-rule-2 sm:grid-rows-10">
+        <ol className="mt-4 border-t border-rule-2">
           {entries.map((entry) => (
             <li
               key={entry.osuId}
               className="flex items-center gap-2.5 border-b border-rule py-1.5"
             >
-              <span className="w-6 shrink-0 font-display text-base leading-none text-ink-3">
+              <span className="w-6 shrink-0 text-sm text-ink-3 tabular-nums">
                 {entry.rank}
               </span>
               <PlayerAvatar
@@ -169,77 +222,5 @@ function PreviousTop() {
         </ol>
       )}
     </aside>
-  )
-}
-
-// The 20 places of a ballot and the points each one gives.
-function Ladder() {
-  return (
-    <section className="space-y-8">
-      <div className="grid items-end gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <h2 className={SECTION_HEAD}>
-          {LADDER_TOTAL} points à répartir sur 20 places
-        </h2>
-        <p className="max-w-[48ch] text-ink-2">
-          Ton bulletin classe 20 joueurs : toutes les places doivent être
-          remplies.
-        </p>
-      </div>
-      <ol className="grid grid-cols-5 gap-x-3 border-t border-rule-2 sm:grid-cols-10 xl:grid-cols-20">
-        {LADDER.map((points, index) => (
-          <li key={index} className="border-b border-rule pt-3 pb-4">
-            <span className="block text-xs text-ink-3">
-              {index + 1}
-              {index === 0 ? 're' : 'e'}
-            </span>
-            <span className="mt-2 block font-display text-[2rem] leading-none">
-              {points}
-            </span>
-            <span className="sr-only"> points</span>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
-
-function Steps() {
-  return (
-    <section className="space-y-8">
-      <h2 className={SECTION_HEAD}>Comment voter</h2>
-      <ol className="grid gap-x-10 gap-y-8 md:grid-cols-3">
-        {STEPS.map((step, index) => (
-          <li
-            key={step.title}
-            className="space-y-3 border-t border-rule-2 pt-5"
-          >
-            <span className="block font-display text-[2.5rem] leading-none text-ink-3">
-              {index + 1}
-            </span>
-            <h3 className="text-lg">{step.title}</h3>
-            <p className="text-ink-2">{step.text}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
-  )
-}
-
-function Rules() {
-  return (
-    <section className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
-      <h2 className={SECTION_HEAD}>Règles du vote</h2>
-      <ol className="ruled border-b border-b-rule">
-        {RULES.map((rule, index) => (
-          <li
-            key={rule}
-            className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-2 py-3.5"
-          >
-            <span className="text-ink-3">{index + 1}</span>
-            <span className="max-w-[65ch]">{rule}</span>
-          </li>
-        ))}
-      </ol>
-    </section>
   )
 }
