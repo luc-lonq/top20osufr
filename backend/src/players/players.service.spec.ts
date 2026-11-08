@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
@@ -86,6 +86,7 @@ describe('PlayersService', () => {
     getUser: jest.fn(),
     getUserScores: jest.fn(),
     getBeatmapAttributes: jest.fn(),
+    getCountryRanking: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -106,6 +107,11 @@ describe('PlayersService', () => {
         stored = { ...player };
         return Promise.resolve(player);
       },
+      delete: () => {
+        const affected = stored ? 1 : 0;
+        stored = null;
+        return Promise.resolve({ affected });
+      },
     };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -122,6 +128,10 @@ describe('PlayersService', () => {
             save: (row: PlayerScores) => {
               scoreRows.set(row.playerId, row);
               return Promise.resolve(row);
+            },
+            delete: ({ playerId }: { playerId: number }) => {
+              scoreRows.delete(playerId);
+              return Promise.resolve({});
             },
           },
         },
@@ -319,6 +329,54 @@ describe('PlayersService', () => {
       ['late-2025-tournament', true],
       ['2026-tournament', false],
     ]);
+  });
+
+  describe('world top 10 000', () => {
+    const ranked = (globalRank: number | null): OsuUser => {
+      const user = osuUser(6_000);
+      return {
+        ...user,
+        statistics: { ...user.statistics, global_rank: globalRank },
+      };
+    };
+
+    it('refuses to add a player outside it, or without a rank', async () => {
+      osuApi.getUser.mockResolvedValue(ranked(10_001));
+      await expect(service.addPlayer('1')).rejects.toThrow(BadRequestException);
+      osuApi.getUser.mockResolvedValue(ranked(null));
+      await expect(service.addPlayer('1')).rejects.toThrow(BadRequestException);
+      expect(stored).toBeNull();
+    });
+
+    it('removes a player who dropped out of it at the next sync', async () => {
+      osuApi.getUser.mockResolvedValue(ranked(10_000));
+      await service.addPlayer('1');
+      await service.syncAll();
+      expect(stored).not.toBeNull();
+      expect(scoreRows.has(1)).toBe(true);
+
+      osuApi.getUser.mockResolvedValue(ranked(12_345));
+      osuApi.getUserScores.mockClear();
+      syncState = null;
+      await service.syncAll();
+      expect(stored).toBeNull();
+      expect(scoreRows.has(1)).toBe(false);
+      // Removed before its plays were fetched.
+      expect(osuApi.getUserScores).not.toHaveBeenCalled();
+    });
+
+    it('leaves it out of the FR ranking import', async () => {
+      osuApi.getCountryRanking.mockResolvedValue([
+        { pp: 9000, global_rank: 9_999, user: { id: 1 } },
+        { pp: 8000, global_rank: 10_500, user: { id: 2 } },
+      ]);
+      osuApi.getUser.mockResolvedValue(ranked(9_999));
+      osuApi.getUser.mockClear();
+      const imported = await service.importFromRanking(2);
+      expect(imported).toHaveLength(1);
+      expect(osuApi.getUser).toHaveBeenCalledTimes(1);
+      expect(osuApi.getUser).toHaveBeenCalledWith(1);
+    });
   });
 
   it('serves stored plays without calling the osu! API', async () => {

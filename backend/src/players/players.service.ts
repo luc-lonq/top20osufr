@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -11,6 +12,8 @@ import { FindOptionsWhere, ILike, In, Repository } from 'typeorm';
 import { PREVIOUS_TOP_20, previousTopRank } from '../common/previous-top';
 import {
   DATA_FREEZE_AT,
+  isInCandidateRank,
+  MAX_CANDIDATE_GLOBAL_RANK,
   MIN_CANDIDATE_YEAR_PLAYCOUNT,
   VOTE_YEAR,
 } from '../common/vote-rules';
@@ -357,6 +360,12 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     const osuUser = await this.osuApi.getUser(
       /^\d+$/.test(user) ? Number(user) : `@${user}`,
     );
+    if (!isInCandidateRank(osuUser.statistics.global_rank)) {
+      const rank = osuUser.statistics.global_rank;
+      throw new BadRequestException(
+        `${osuUser.username} n’est pas dans le top ${MAX_CANDIDATE_GLOBAL_RANK.toLocaleString('fr-FR')} mondial (${rank === null ? 'pas de rang' : `#${rank}`}).`,
+      );
+    }
     const player = await this.playersRepository.save(
       this.fromOsuUser(
         osuUser,
@@ -376,15 +385,20 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.toDto(player, await this.hiddenBadges());
   }
 
-  // Imports the top `count` players of the FR pp ranking. Players that are
-  // already in the list keep their admin settings.
+  // Imports the top `count` players of the FR pp ranking, leaving out those
+  // outside the world top 10 000. Players that are already in the list
+  // keep their admin settings.
   async importFromRanking(count: number): Promise<PlayerDto[]> {
     this.assertNotFrozen();
     const ids: number[] = [];
     const pages = Math.ceil(count / RANKING_PAGE_SIZE);
     for (let page = 1; page <= pages; page++) {
       const ranking = await this.osuApi.getCountryRanking('FR', page);
-      ids.push(...ranking.map((entry) => entry.user.id));
+      ids.push(
+        ...ranking
+          .filter((entry) => isInCandidateRank(entry.global_rank))
+          .map((entry) => entry.user.id),
+      );
       if (ranking.length < RANKING_PAGE_SIZE) {
         break;
       }
@@ -490,8 +504,8 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
       const done = await Promise.all(
         targets.map(async (player) => {
           try {
-            await task(player);
-            return true;
+            // A task returns false when the player is gone (removed).
+            return (await task(player)) !== false;
           } catch (error) {
             if (error instanceof OsuRateLimitedError) {
               rateLimited = error;
@@ -676,17 +690,29 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  private async refresh(player: Player): Promise<void> {
+  // Updates a player's profile. Returns false when the player dropped out
+  // of the world top 10 000 and was removed.
+  private async refresh(player: Player): Promise<boolean> {
     try {
       const osuUser = await this.osuApi.getUser(player.id);
+      if (!isInCandidateRank(osuUser.statistics.global_rank)) {
+        await this.deletePlayer(player.id);
+        this.logger.log(
+          `Removed ${osuUser.username}: out of the world top ${MAX_CANDIDATE_GLOBAL_RANK} (${osuUser.statistics.global_rank ?? 'no rank'})`,
+        );
+        return false;
+      }
       await this.playersRepository.save(this.fromOsuUser(osuUser, player));
+      return true;
     } catch (error) {
       if (!(error instanceof NotFoundException)) {
         throw error;
       }
-      // Restricted users disappear from the API.
+      // Restricted users disappear from the API. They stay in the list,
+      // shown as restricted.
       player.isRestricted = true;
       await this.playersRepository.save(player);
+      return true;
     }
   }
 

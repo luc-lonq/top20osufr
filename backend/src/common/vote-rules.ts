@@ -19,6 +19,14 @@ export const POINT_TIERS: { points: number; slots: number }[] = [
 ];
 
 export const MIN_VOTER_PLAYCOUNT = 20_000;
+// Candidates must be in the world top 10 000: no one outside it can be
+// added, and the syncs remove those who drop out of it.
+export const MAX_CANDIDATE_GLOBAL_RANK = 10_000;
+
+// No rank (inactive for months) is out of the top too.
+export function isInCandidateRank(globalRank: number | null): boolean {
+  return globalRank !== null && globalRank <= MAX_CANDIDATE_GLOBAL_RANK;
+}
 export const MIN_CANDIDATE_YEAR_PLAYCOUNT = 5_000;
 
 // Countries with French as an official language (fr.wikipedia.org/wiki/
