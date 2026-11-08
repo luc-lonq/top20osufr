@@ -125,7 +125,7 @@ describe('PlayersService', () => {
         {
           provide: getRepositoryToken(StarRating),
           useValue: {
-            findOneBy: () => Promise.resolve(null),
+            findBy: () => Promise.resolve([]),
             save: (row: StarRating) => Promise.resolve(row),
           },
         },
@@ -240,7 +240,7 @@ describe('PlayersService', () => {
     });
   });
 
-  it('fetches the star rating once per map and mods, only for mods that change it', async () => {
+  it('fetches the star rating once per map and mods, only for mods that change it, after storing the plays', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
     osuApi.getBeatmapAttributes.mockClear();
     osuApi.getBeatmapAttributes.mockResolvedValue({
@@ -258,6 +258,10 @@ describe('PlayersService', () => {
       ),
     );
     await service.addPlayer('1');
+    // Stored first with the nomod rating, fixed once fetched.
+    const first = await service.getScores(1);
+    expect(first.best.map((score) => score.beatmap.starRating)).toEqual([6, 6]);
+    await new Promise((resolve) => setImmediate(resolve));
     const { best, pinned } = await service.getScores(1);
     expect(best.map((score) => score.beatmap.starRating)).toEqual([8.5, 6]);
     expect(pinned[0].beatmap.starRating).toBe(8.5);

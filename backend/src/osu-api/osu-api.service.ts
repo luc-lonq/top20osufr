@@ -9,9 +9,9 @@ const TOKEN_EXPIRY_MARGIN_MS = 60_000;
 // Every request of the app (token, profiles, scores, star ratings...) goes
 // through this budget.
 const REQUESTS_PER_MINUTE =
-  Number(process.env.OSU_API_REQUESTS_PER_MINUTE) || 60;
-const REQUEST_INTERVAL_MS = 60_000 / REQUESTS_PER_MINUTE;
-const MAX_BURST = Number(process.env.OSU_API_BURST) || 10;
+  Number(process.env.OSU_API_REQUESTS_PER_MINUTE) || 30;
+export const REQUEST_INTERVAL_MS = 60_000 / REQUESTS_PER_MINUTE;
+export const MAX_BURST = Number(process.env.OSU_API_BURST) || 5;
 // Retries of a request answered 429 (rate limited).
 const MAX_RETRIES = 4;
 // A 429 pauses every request. Longer pauses (osu! can impose 30 minutes)
@@ -32,6 +32,13 @@ export class OsuRateLimitedError extends Error {
     this.name = 'OsuRateLimitedError';
   }
 }
+
+// Queued requests go out highest priority first: no request of a level
+// leaves while one of a level above is waiting. Logins first, then player
+// profiles, then plays, then star ratings, so the important data comes in
+// first.
+const PRIORITIES = ['auth', 'players', 'plays', 'starRatings'] as const;
+export type OsuPriority = (typeof PRIORITIES)[number];
 
 interface QueuedRequest {
   resolve: () => void;
@@ -131,7 +138,8 @@ export class OsuApiService {
   private lastRefillAt = Date.now();
   // Set by a 429: no request leaves before then.
   private pausedUntil = 0;
-  private readonly queue: QueuedRequest[] = [];
+  // One queue per priority, in PRIORITIES order.
+  private readonly queues: QueuedRequest[][] = PRIORITIES.map(() => []);
   private drainTimer?: NodeJS.Timeout;
 
   getToken(): Promise<string> {
@@ -178,7 +186,7 @@ export class OsuApiService {
 
   // The user who owns `userToken`, with osu!standard statistics.
   getMe(userToken: string): Promise<OsuUser> {
-    return this.get<OsuUser>('/me/osu', userToken);
+    return this.get<OsuUser>('/me/osu', 'auth', userToken);
   }
 
   // `user` is an osu! user id, or a username prefixed with '@'.
@@ -186,6 +194,7 @@ export class OsuApiService {
   async getUser(user: number | string): Promise<OsuUser> {
     const result = await this.get<OsuUser>(
       `/users/${encodeURIComponent(user)}/osu`,
+      'players',
     );
     if (!result) {
       throw new NotFoundException(`osu! user ${user} not found`);
@@ -200,6 +209,7 @@ export class OsuApiService {
     return (
       (await this.get<OsuScore[]>(
         `/users/${userId}/scores/${type}?mode=osu&limit=100`,
+        'plays',
       )) ?? []
     );
   }
@@ -215,6 +225,7 @@ export class OsuApiService {
     }>(`/beatmaps/${beatmapId}/attributes`, {
       method: 'POST',
       body: { mods, ruleset: 'osu' },
+      priority: 'starRatings',
     });
     return result?.attributes ?? null;
   }
@@ -224,6 +235,7 @@ export class OsuApiService {
     const params = new URLSearchParams(ids.map((id) => ['ids[]', String(id)]));
     const result = await this.get<{ users: OsuUserCompact[] }>(
       `/users?${params}`,
+      'players',
     );
     return result?.users ?? [];
   }
@@ -239,22 +251,33 @@ export class OsuApiService {
     });
     const result = await this.get<{ ranking: OsuRankingEntry[] }>(
       `/rankings/osu/performance?${params}`,
+      'players',
     );
     return result?.ranking ?? [];
   }
 
-  private get<T>(path: string, userToken?: string): Promise<T> {
-    return this.request<T>(path, { userToken });
+  private get<T>(
+    path: string,
+    priority: OsuPriority,
+    userToken?: string,
+  ): Promise<T> {
+    return this.request<T>(path, { priority, userToken });
   }
 
   // Returns null on 404, throws on any other error.
   private async request<T>(
     path: string,
-    options: { method?: 'GET' | 'POST'; body?: unknown; userToken?: string },
+    options: {
+      method?: 'GET' | 'POST';
+      body?: unknown;
+      priority: OsuPriority;
+      userToken?: string;
+    },
   ): Promise<T> {
     const token = options.userToken ?? (await this.getToken());
     const response = await this.fetchWithRetry(
       `${OSU_BASE_URL}/api/v2${path}`,
+      options.priority,
       {
         method: options.method ?? 'GET',
         headers: {
@@ -282,11 +305,12 @@ export class OsuApiService {
   // osu! asks (Retry-After) or longer each time, then tries again.
   private async fetchWithRetry(
     url: string,
+    priority: OsuPriority,
     init: RequestInit,
   ): Promise<Response> {
     const path = url.slice(OSU_BASE_URL.length);
     for (let attempt = 0; ; attempt++) {
-      await this.acquire();
+      await this.acquire(priority);
       const response = await fetch(url, init);
       if (response.status !== 429 || attempt >= MAX_RETRIES) {
         return response;
@@ -297,12 +321,17 @@ export class OsuApiService {
     }
   }
 
-  // Resolves when the request may be sent, in arrival order.
-  private acquire(): Promise<void> {
+  // Resolves when the request may be sent: by priority, then in arrival
+  // order.
+  private acquire(priority: OsuPriority): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      this.queue.push({ resolve, reject });
+      this.queues[PRIORITIES.indexOf(priority)].push({ resolve, reject });
       this.drain();
     });
+  }
+
+  private nextRequest(): QueuedRequest | undefined {
+    return this.queues.find((queue) => queue.length > 0)?.shift();
   }
 
   private pause(delayMs: number, path: string): void {
@@ -325,12 +354,12 @@ export class OsuApiService {
     if (this.drainTimer) {
       return;
     }
-    while (this.queue.length > 0) {
+    while (this.queues.some((queue) => queue.length > 0)) {
       const now = Date.now();
       const pausedFor = this.pausedUntil - now;
       if (pausedFor > MAX_RETRY_WAIT_MS) {
         const error = new OsuRateLimitedError(new Date(this.pausedUntil));
-        for (const request of this.queue.splice(0)) {
+        for (const request of this.queues.flatMap((queue) => queue.splice(0))) {
           request.reject(error);
         }
         return;
@@ -349,7 +378,7 @@ export class OsuApiService {
         return;
       }
       this.tokens--;
-      this.queue.shift()!.resolve();
+      this.nextRequest()!.resolve();
     }
   }
 
@@ -364,18 +393,22 @@ export class OsuApiService {
     body: Record<string, string>,
   ): Promise<OsuTokenResponse> {
     const { clientId, clientSecret } = this.credentials();
-    const response = await this.fetchWithRetry(`${OSU_BASE_URL}/oauth/token`, {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
+    const response = await this.fetchWithRetry(
+      `${OSU_BASE_URL}/oauth/token`,
+      'auth',
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: Number(clientId),
+          client_secret: clientSecret,
+          ...body,
+        }),
       },
-      body: JSON.stringify({
-        client_id: Number(clientId),
-        client_secret: clientSecret,
-        ...body,
-      }),
-    });
+    );
     if (!response.ok) {
       throw new Error(`osu! token request failed: ${response.status}`);
     }

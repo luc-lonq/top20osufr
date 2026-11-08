@@ -1,4 +1,9 @@
-import { OsuApiService, OsuRateLimitedError } from './osu-api.service';
+import {
+  MAX_BURST,
+  OsuApiService,
+  OsuRateLimitedError,
+  REQUEST_INTERVAL_MS,
+} from './osu-api.service';
 
 function jsonResponse(body: unknown, status = 200, headers = {}): Response {
   return new Response(JSON.stringify(body), { status, headers });
@@ -63,17 +68,55 @@ describe('OsuApiService', () => {
           jsonResponse(String(url).includes('oauth') ? tokenBody : []),
         ),
       );
-      const requests = Array.from({ length: 12 }, (_, i) =>
+      const requests = Array.from({ length: MAX_BURST + 2 }, (_, i) =>
         service.getUserScores(i, 'best'),
       );
       await jest.advanceTimersByTimeAsync(0);
-      // Burst of 10: the token and 9 requests.
-      expect(fetchMock).toHaveBeenCalledTimes(10);
-      await jest.advanceTimersByTimeAsync(1000);
-      expect(fetchMock).toHaveBeenCalledTimes(11);
-      await jest.advanceTimersByTimeAsync(2000);
+      // The whole burst: the token and MAX_BURST - 1 requests.
+      expect(fetchMock).toHaveBeenCalledTimes(MAX_BURST);
+      await jest.advanceTimersByTimeAsync(REQUEST_INTERVAL_MS);
+      expect(fetchMock).toHaveBeenCalledTimes(MAX_BURST + 1);
+      await jest.advanceTimersByTimeAsync(2 * REQUEST_INTERVAL_MS);
       await Promise.all(requests);
-      expect(fetchMock).toHaveBeenCalledTimes(13);
+      expect(fetchMock).toHaveBeenCalledTimes(MAX_BURST + 3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('sends players, then plays, then star ratings', async () => {
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          jsonResponse(
+            String(url).includes('oauth')
+              ? tokenBody
+              : String(url).includes('attributes')
+                ? { attributes: { star_rating: 1, max_combo: 1 } }
+                : String(url).includes('scores')
+                  ? []
+                  : { id: 1 },
+          ),
+        ),
+      );
+      await service.getToken();
+      // Spend the burst so the next requests wait in the queues.
+      await Promise.all(
+        Array.from({ length: MAX_BURST - 1 }, () => service.getUser(1)),
+      );
+      fetchMock.mockClear();
+      const requests = [
+        service.getBeatmapAttributes(1, []),
+        service.getUserScores(1, 'best'),
+        service.getUser(2),
+      ];
+      await jest.advanceTimersByTimeAsync(3 * REQUEST_INTERVAL_MS);
+      await Promise.all(requests);
+      const order = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(order[0]).toContain('/users/2/osu');
+      expect(order[1]).toContain('/scores/best');
+      expect(order[2]).toContain('/attributes');
     } finally {
       jest.useRealTimers();
     }

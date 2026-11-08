@@ -36,8 +36,9 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       ADMIN_OSU_IDS: ${ADMIN_OSU_IDS:-}
       LEGACY_DB_PATH: ${LEGACY_DB_PATH:-database.sqlite}
-      # osu! asks for at most 60 requests per minute.
-      OSU_API_REQUESTS_PER_MINUTE: ${OSU_API_REQUESTS_PER_MINUTE:-60}
+      # osu! API budget; empty uses the defaults in osu-api.service.ts.
+      OSU_API_REQUESTS_PER_MINUTE: ${OSU_API_REQUESTS_PER_MINUTE:-}
+      OSU_API_BURST: ${OSU_API_BURST:-}
       # File events don't cross the Windows bind mount: make tsc --watch poll.
       TSC_WATCHFILE: DynamicPriorityPolling
       TSC_WATCHDIRECTORY: DynamicPriorityPolling

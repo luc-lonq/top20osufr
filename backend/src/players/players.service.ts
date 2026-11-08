@@ -44,8 +44,6 @@ const RANKING_PAGE_SIZE = 50;
 const TOP_SCORES_LIMIT = 200;
 // How often every player's stats and plays are re-fetched from osu!.
 const SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
-// Players synced at the same time (each sync is 3+ API calls).
-const SYNC_CONCURRENCY = 2;
 // How often the scheduler checks whether a sync or the freeze is due.
 const SCHEDULER_TICK_MS = 60 * 1000;
 const SYNC_STATE_ID = 'main';
@@ -78,7 +76,8 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   // Best plays of all players, built from the stored rows; dropped
   // whenever plays change.
   private topScores?: TopScoreDto[];
-  // Star rating per beatmap and mods, in front of the star_ratings table.
+  // Star rating fetches per beatmap and mods, shared by every player
+  // who set a play on that map with those mods.
   private readonly starRatings = new Map<string, Promise<number | null>>();
 
   constructor(
@@ -328,18 +327,19 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   // already in the list keep their admin settings.
   async importFromRanking(count: number): Promise<PlayerDto[]> {
     this.assertNotFrozen();
-    const imported: PlayerDto[] = [];
+    const ids: number[] = [];
     const pages = Math.ceil(count / RANKING_PAGE_SIZE);
     for (let page = 1; page <= pages; page++) {
       const ranking = await this.osuApi.getCountryRanking('FR', page);
-      for (const entry of ranking.slice(0, count - imported.length)) {
-        imported.push(await this.addPlayer(String(entry.user.id), false));
-      }
+      ids.push(...ranking.map((entry) => entry.user.id));
       if (ranking.length < RANKING_PAGE_SIZE) {
         break;
       }
     }
-    return imported;
+    // All queued at once, so no plays request goes out in between.
+    return Promise.all(
+      ids.slice(0, count).map((id) => this.addPlayer(String(id), false)),
+    );
   }
 
   // Admin: syncs everyone now instead of waiting for the next run.
@@ -417,47 +417,54 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // Syncs the plays of `players`, and their profiles when `refreshProfiles`.
+  // Every request is queued at once and the API service sends them by
+  // priority: all the profiles, then all the plays, then the star ratings.
   // Returns false if osu! rate limited us for long: the sync stops there.
   private async syncPlayers(
     players: Player[],
     refreshProfiles: boolean,
   ): Promise<boolean> {
     const started = Date.now();
-    const queue = [...players];
-    const total = queue.length;
     let failed = 0;
     let rateLimited: OsuRateLimitedError | undefined;
-    const worker = async () => {
-      for (
-        let player = queue.pop();
-        player && !rateLimited;
-        player = queue.pop()
-      ) {
-        try {
-          if (refreshProfiles) {
-            await this.refresh(player);
+    // One failing player shouldn't stop the others.
+    const forEach = async (
+      targets: Player[],
+      task: (player: Player) => Promise<unknown>,
+    ): Promise<Player[]> => {
+      const done = await Promise.all(
+        targets.map(async (player) => {
+          try {
+            await task(player);
+            return true;
+          } catch (error) {
+            if (error instanceof OsuRateLimitedError) {
+              rateLimited = error;
+            } else {
+              failed++;
+              this.logger.warn(
+                `Could not sync ${player.username}: ${String(error)}`,
+              );
+            }
+            return false;
           }
-          await this.syncScores(player.id);
-        } catch (error) {
-          if (error instanceof OsuRateLimitedError) {
-            rateLimited = error;
-            return;
-          }
-          // One failing player shouldn't stop the others.
-          failed++;
-          this.logger.warn(
-            `Could not sync ${player.username}: ${String(error)}`,
-          );
-        }
-      }
+        }),
+      );
+      return targets.filter((_, index) => done[index]);
     };
-    await Promise.all(Array.from({ length: SYNC_CONCURRENCY }, () => worker()));
+    let toSync = players;
+    if (refreshProfiles) {
+      toSync = await forEach(players, (player) => this.refresh(player));
+    }
+    if (!rateLimited) {
+      await forEach(toSync, (player) => this.syncScores(player.id));
+    }
     if (rateLimited) {
       this.logger.warn(`Sync stopped: ${rateLimited.message}`);
       return false;
     }
     this.logger.log(
-      `Synced ${total - failed}/${total} players in ${Math.round((Date.now() - started) / 1000)}s`,
+      `Synced ${players.length - failed}/${players.length} players in ${Math.round((Date.now() - started) / 1000)}s`,
     );
     return true;
   }
@@ -472,67 +479,120 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     return sync;
   }
 
+  // Plays are stored right away, with the star ratings already known. The
+  // others start as the map's nomod rating and are fixed in the background,
+  // once every queued plays request has gone out.
   private async fetchScores(id: number): Promise<PlayerScoresDto> {
-    const [pinned, best] = await Promise.all([
-      this.osuApi.getUserScores(id, 'pinned'),
-      this.osuApi.getUserScores(id, 'best'),
-    ]);
-    const scores = {
-      pinned: await this.toScoreDtos(pinned.filter(isFromVoteYear)),
-      best: await this.toScoreDtos(best.filter(isFromVoteYear)),
-    };
+    const [pinned, best] = (
+      await Promise.all([
+        this.osuApi.getUserScores(id, 'pinned'),
+        this.osuApi.getUserScores(id, 'best'),
+      ])
+    ).map((plays) => plays.filter(isFromVoteYear));
+    const known = await this.knownStarRatings([...pinned, ...best]);
+    const toDtos = (plays: OsuScore[]) =>
+      plays.map((score) =>
+        toScoreDto(
+          score,
+          known.get(scoreStarRatingKey(score) ?? '') ??
+            score.beatmap.difficulty_rating,
+        ),
+      );
+    const scores = { pinned: toDtos(pinned), best: toDtos(best) };
     await this.scoresRepository.save({
       playerId: id,
       ...scores,
       syncedAt: new Date(),
     });
     this.topScores = undefined;
+    const missing = [...pinned, ...best].filter((score) => {
+      const key = scoreStarRatingKey(score);
+      return key !== null && !known.has(key);
+    });
+    if (missing.length > 0) {
+      void this.completeStarRatings(id, missing);
+    }
     return scores;
   }
 
-  private toScoreDtos(scores: OsuScore[]): Promise<ScoreDto[]> {
-    return Promise.all(
-      scores.map(async (score) =>
-        toScoreDto(score, await this.starRating(score)),
+  // Stored star ratings of the plays' maps and mods, by key.
+  private async knownStarRatings(
+    scores: OsuScore[],
+  ): Promise<Map<string, number>> {
+    const keys = [
+      ...new Set(
+        scores
+          .map(scoreStarRatingKey)
+          .filter((key): key is string => key !== null),
       ),
+    ];
+    if (keys.length === 0) {
+      return new Map();
+    }
+    const rows = await this.starRatingsRepository.findBy({ key: In(keys) });
+    return new Map(rows.map((row) => [row.key, row.starRating]));
+  }
+
+  // Fetches the missing star ratings of a player's plays, then updates the
+  // stored plays with them.
+  private async completeStarRatings(
+    playerId: number,
+    scores: OsuScore[],
+  ): Promise<void> {
+    const ratings = new Map<string, number>();
+    await Promise.all(
+      scores.map(async (score) => {
+        const key = scoreStarRatingKey(score)!;
+        const rating = await this.fetchStarRating(
+          key,
+          score.beatmap.id,
+          starRatingMods(score.mods),
+        );
+        if (rating !== null) {
+          ratings.set(key, rating);
+        }
+      }),
     );
+    if (ratings.size === 0) {
+      return;
+    }
+    // Read again: the plays may have changed since (or the player be gone).
+    const row = await this.scoresRepository.findOneBy({ playerId });
+    if (!row) {
+      return;
+    }
+    const patch = (plays: ScoreDto[]) =>
+      plays.map((play) => {
+        const rating = ratings.get(
+          starRatingKey(play.beatmap.id, play.mods) ?? '',
+        );
+        return rating === undefined
+          ? play
+          : { ...play, beatmap: { ...play.beatmap, starRating: rating } };
+      });
+    await this.scoresRepository.save({
+      ...row,
+      pinned: patch(row.pinned),
+      best: patch(row.best),
+    });
+    this.topScores = undefined;
   }
 
-  // The map's star rating with the score's mods. Only mods that change it
-  // cost an API call, once per map and mods: the result is stored.
-  private async starRating(score: OsuScore): Promise<number> {
-    const mods = score.mods
-      .filter((mod) => STAR_RATING_MODS.has(mod.acronym))
-      .sort((a, b) => a.acronym.localeCompare(b.acronym));
-    if (mods.length === 0) {
-      return score.beatmap.difficulty_rating;
-    }
-    const key = `${score.beatmap.id}:[${mods.map((mod) => mod.acronym).join(',')}]`;
-    let rating = this.starRatings.get(key);
-    if (!rating) {
-      rating = this.loadStarRating(key, score.beatmap.id, mods);
-      this.starRatings.set(key, rating);
-    }
-    return (await rating) ?? score.beatmap.difficulty_rating;
-  }
-
-  private async loadStarRating(
+  // Once per map and mods, then stored.
+  private fetchStarRating(
     key: string,
     beatmapId: number,
     mods: OsuMod[],
   ): Promise<number | null> {
-    const stored = await this.starRatingsRepository.findOneBy({ key });
-    if (stored) {
-      return stored.starRating;
+    let rating = this.starRatings.get(key);
+    if (!rating) {
+      rating = this.requestStarRating(key, beatmapId, mods);
+      this.starRatings.set(key, rating);
     }
-    const starRating = await this.fetchStarRating(key, beatmapId, mods);
-    if (starRating !== null) {
-      await this.starRatingsRepository.save({ key, starRating });
-    }
-    return starRating;
+    return rating;
   }
 
-  private async fetchStarRating(
+  private async requestStarRating(
     key: string,
     beatmapId: number,
     mods: OsuMod[],
@@ -542,12 +602,20 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         beatmapId,
         mods,
       );
-      return attributes?.star_rating ?? null;
+      const starRating = attributes?.star_rating ?? null;
+      if (starRating !== null) {
+        await this.starRatingsRepository.save({ key, starRating });
+      }
+      return starRating;
     } catch (error) {
-      this.logger.warn(
-        `Could not fetch the star rating of map ${beatmapId}: ${String(error)}`,
-      );
-      // Not cached as a failure: drop it so a later request retries.
+      // A long rate limit fails every queued request: the next sync retries
+      // them, no need to log each one.
+      if (!(error instanceof OsuRateLimitedError)) {
+        this.logger.warn(
+          `Could not fetch the star rating of map ${beatmapId}: ${String(error)}`,
+        );
+      }
+      // Not cached as a failure: drop it so a later sync retries.
       this.starRatings.delete(key);
       return null;
     }
@@ -651,6 +719,27 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
 
 function meetsPlayCountRule(player: Player): boolean {
   return player.yearPlayCount >= MIN_CANDIDATE_YEAR_PLAYCOUNT;
+}
+
+// The mods of a play that change the map's star rating, in a stable order.
+function starRatingMods(mods: OsuMod[]): OsuMod[] {
+  return mods
+    .filter((mod) => STAR_RATING_MODS.has(mod.acronym))
+    .sort((a, b) => a.acronym.localeCompare(b.acronym));
+}
+
+// Key of the star_ratings table, or null when the mods don't change the
+// star rating (the map's own rating then applies).
+function starRatingKey(beatmapId: number, acronyms: string[]): string | null {
+  const mods = acronyms.filter((mod) => STAR_RATING_MODS.has(mod)).sort();
+  return mods.length === 0 ? null : `${beatmapId}:[${mods.join(',')}]`;
+}
+
+function scoreStarRatingKey(score: OsuScore): string | null {
+  return starRatingKey(
+    score.beatmap.id,
+    score.mods.map((mod) => mod.acronym),
+  );
 }
 
 function isFromVoteYear(score: OsuScore): boolean {
