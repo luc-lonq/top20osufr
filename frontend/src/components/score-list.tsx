@@ -6,13 +6,13 @@ import type { Score, TopScore } from '@/lib/api'
 import { formatAccuracy, formatDate, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// osu! grades: the letter shown and its colour (lazer's palette). X is SS,
-// and the H variants are the silver grades set with HD or FL.
+// osu! grades: the label shown and its colour. X is SS, and the H variants
+// are the silver grades set with HD or FL (shown SSH and SH).
 const RANKS: Record<string, { label: string; className: string }> = {
-  XH: { label: 'SS', className: 'text-rank-ss' },
-  X: { label: 'SS', className: 'text-rank-ss' },
-  SH: { label: 'S', className: 'text-rank-s' },
-  S: { label: 'S', className: 'text-rank-s' },
+  XH: { label: 'SSH', className: 'text-rank-silver' },
+  X: { label: 'SS', className: 'text-rank-gold' },
+  SH: { label: 'SH', className: 'text-rank-silver' },
+  S: { label: 'S', className: 'text-rank-gold' },
   A: { label: 'A', className: 'text-rank-a' },
   B: { label: 'B', className: 'text-rank-b' },
   C: { label: 'C', className: 'text-rank-c' },
