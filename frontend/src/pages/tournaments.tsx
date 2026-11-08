@@ -6,14 +6,17 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   api,
+  type Player,
+  type PlayerBadge,
   type Tournament,
   type TournamentStanding,
   type WorldCup,
 } from '@/lib/api'
-import { formatPlace } from '@/lib/format'
+import { formatDate, formatPlace } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const WORLD_CUPS_TAB = 'equipes-de-france'
+const BADGES_TAB = 'badges'
 
 export function TournamentsPage() {
   const {
@@ -27,6 +30,10 @@ export function TournamentsPage() {
   const worldCups = useQuery({
     queryKey: ['world-cups'],
     queryFn: api.worldCups,
+  })
+  const players = useQuery({
+    queryKey: ['players'],
+    queryFn: api.players,
   })
   // The open tournament lives in the URL, so it can be linked.
   const [params, setParams] = useSearchParams()
@@ -48,7 +55,7 @@ export function TournamentsPage() {
           onValueChange={(slug) => setParams({ t: slug }, { replace: true })}
           className="gap-0"
         >
-          <TabsList className="max-w-full justify-start gap-1 overflow-x-auto bg-paper-2 p-1">
+          <TabsList className="max-w-full flex-wrap justify-start gap-1 bg-paper-2 p-1">
             {tournaments.map((tournament) => (
               <TabsTrigger
                 key={tournament.slug}
@@ -63,6 +70,12 @@ export function TournamentsPage() {
               className="h-9 flex-none px-4 text-sm"
             >
               Équipes de France
+            </TabsTrigger>
+            <TabsTrigger
+              value={BADGES_TAB}
+              className="h-9 flex-none px-4 text-sm"
+            >
+              Badges
             </TabsTrigger>
           </TabsList>
           {tournaments.map((tournament) => (
@@ -79,6 +92,16 @@ export function TournamentsPage() {
               <NationalTeams cups={worldCups.data} />
             ) : (
               <Skeleton className="h-72 w-full" />
+            )}
+          </TabsContent>
+          <TabsContent value={BADGES_TAB} className="mt-8">
+            {players.error && (
+              <p className="text-destructive">{players.error.message}</p>
+            )}
+            {players.data ? (
+              <BadgeWinners players={players.data} />
+            ) : (
+              !players.error && <Skeleton className="h-72 w-full" />
             )}
           </TabsContent>
         </Tabs>
@@ -106,6 +129,102 @@ function NationalTeams({ cups }: { cups: WorldCup[] }) {
           </ul>
         </section>
       ))}
+    </div>
+  )
+}
+
+// A badge and the French players who won it (several for a team win).
+interface BadgeWin {
+  badge: PlayerBadge
+  winners: Player[]
+}
+
+// French players' badges of the year, the latest first. A badge is told
+// apart by its image: teammates get the same one.
+function badgeWins(players: Player[]): BadgeWin[] {
+  const wins = new Map<string, BadgeWin>()
+  for (const player of players) {
+    if (player.countryCode !== 'FR') {
+      continue
+    }
+    for (const badge of player.badges) {
+      const win = wins.get(badge.imageUrl)
+      if (win) {
+        win.winners.push(player)
+      } else {
+        wins.set(badge.imageUrl, { badge, winners: [player] })
+      }
+    }
+  }
+  return [...wins.values()].sort((a, b) =>
+    b.badge.awardedAt.localeCompare(a.badge.awardedAt),
+  )
+}
+
+function BadgeWinners({ players }: { players: Player[] }) {
+  const wins = badgeWins(players)
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h2 className="max-w-none text-2xl">Badges de tournoi 2026</h2>
+        {wins.length === 0 && (
+          <p className="text-ink-2">
+            Aucun joueur français n’a encore gagné de badge cette année.
+          </p>
+        )}
+      </div>
+      {wins.length > 0 && (
+        <ul className="border-t border-rule-2">
+          {wins.map(({ badge, winners }) => (
+            <li
+              key={badge.imageUrl}
+              className="flex flex-col gap-3 border-b border-rule py-4 sm:flex-row sm:items-center sm:gap-6"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-4">
+                <img
+                  src={badge.imageUrl}
+                  alt=""
+                  width={86}
+                  height={40}
+                  className="h-10 w-[86px] shrink-0"
+                />
+                <div className="min-w-0">
+                  {badge.url ? (
+                    <a
+                      href={badge.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {badge.description}
+                    </a>
+                  ) : (
+                    <p className="font-medium">{badge.description}</p>
+                  )}
+                  <p className="text-sm text-ink-3">
+                    {formatDate(badge.awardedAt)}
+                  </p>
+                </div>
+              </div>
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:max-w-[50%] sm:justify-end">
+                {winners.map((player) => (
+                  <li key={player.id}>
+                    <PlayerName
+                      result={{
+                        osuId: player.id,
+                        username: player.username,
+                        avatarUrl: player.avatarUrl,
+                        countryCode: player.countryCode,
+                        isCandidate: true,
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
