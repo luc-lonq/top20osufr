@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService } from '../osu-api/osu-api.service';
+import { HiddenBadge } from './hidden-badge.entity';
 import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
@@ -24,6 +25,7 @@ describe('PlayersController', () => {
         { provide: getRepositoryToken(StarRating), useValue: {} },
         { provide: getRepositoryToken(PlayerScores), useValue: {} },
         { provide: getRepositoryToken(SyncState), useValue: {} },
+        { provide: getRepositoryToken(HiddenBadge), useValue: {} },
         { provide: SnapshotService, useValue: {} },
         { provide: OsuApiService, useValue: {} },
         {

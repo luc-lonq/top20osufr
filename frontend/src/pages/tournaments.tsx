@@ -12,7 +12,7 @@ import {
   type TournamentStanding,
   type WorldCup,
 } from '@/lib/api'
-import { formatDate, formatPlace } from '@/lib/format'
+import { formatPlace } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const WORLD_CUPS_TAB = 'equipes-de-france'
@@ -201,9 +201,6 @@ function BadgeWinners({ players }: { players: Player[] }) {
                   ) : (
                     <p className="font-medium">{badge.description}</p>
                   )}
-                  <p className="text-sm text-ink-3">
-                    {formatDate(badge.awardedAt)}
-                  </p>
                 </div>
               </div>
               <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm sm:max-w-[50%] sm:justify-end">

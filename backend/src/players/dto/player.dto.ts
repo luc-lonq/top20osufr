@@ -33,6 +33,17 @@ export interface PlayerDto {
   worldCups: Pick<WorldCup, 'slug' | 'name'>[];
 }
 
+// A badge in the admin list, with who won it.
+export interface AdminBadgeDto extends PlayerBadge {
+  hidden: boolean;
+  winners: { id: number; username: string }[];
+}
+
+export interface UpdateBadgeDto {
+  imageUrl: string;
+  hidden: boolean;
+}
+
 // One place of the 2025 top 20.
 export interface PreviousTopEntryDto {
   rank: number;

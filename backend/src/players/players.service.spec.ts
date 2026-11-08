@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
 import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
+import { HiddenBadge } from './hidden-badge.entity';
 import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
@@ -79,6 +80,7 @@ describe('PlayersService', () => {
   let stored: Player | null;
   let scoreRows: Map<number, PlayerScores>;
   let syncState: SyncState | null;
+  let hiddenBadges: HiddenBadge[];
   const snapshotService = { exportPlayers: jest.fn() };
   const osuApi = {
     getUser: jest.fn(),
@@ -90,6 +92,7 @@ describe('PlayersService', () => {
     stored = null;
     scoreRows = new Map();
     syncState = null;
+    hiddenBadges = [];
     snapshotService.exportPlayers
       .mockReset()
       .mockReturnValue('snapshots/players-2026-12-31.sqlite');
@@ -138,6 +141,10 @@ describe('PlayersService', () => {
               return Promise.resolve(row);
             },
           },
+        },
+        {
+          provide: getRepositoryToken(HiddenBadge),
+          useValue: { find: () => Promise.resolve(hiddenBadges) },
         },
         { provide: SnapshotService, useValue: snapshotService },
         { provide: OsuApiService, useValue: osuApi },
@@ -269,6 +276,28 @@ describe('PlayersService', () => {
     expect(osuApi.getBeatmapAttributes).toHaveBeenCalledWith(1, [
       { acronym: 'DT' },
       { acronym: 'HD' },
+    ]);
+  });
+
+  it('leaves out the badges an admin hid', async () => {
+    const badge = (imageUrl: string) => ({
+      awarded_at: '2026-01-31T00:00:00Z',
+      description: imageUrl,
+      image_url: imageUrl,
+      url: null,
+    });
+    osuApi.getUser.mockResolvedValue({
+      ...osuUser(6_000),
+      badges: [badge('late-2025-tournament'), badge('2026-tournament')],
+    });
+    await service.addPlayer('1');
+    hiddenBadges = [{ imageUrl: 'late-2025-tournament' }];
+    const [player] = await service.getPlayers();
+    expect(player.badges.map((b) => b.imageUrl)).toEqual(['2026-tournament']);
+    const badges = await service.getBadges();
+    expect(badges.map((b) => [b.imageUrl, b.hidden])).toEqual([
+      ['late-2025-tournament', true],
+      ['2026-tournament', false],
     ]);
   });
 

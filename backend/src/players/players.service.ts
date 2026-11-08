@@ -26,6 +26,7 @@ import {
   OsuUser,
 } from '../osu-api/osu-api.service';
 import {
+  AdminBadgeDto,
   PlayerDto,
   PlayerScoresDto,
   PreviousTopEntryDto,
@@ -34,6 +35,7 @@ import {
   TopScoreDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
+import { HiddenBadge } from './hidden-badge.entity';
 import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
 import { SnapshotService } from './snapshot.service';
@@ -89,6 +91,8 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly starRatingsRepository: Repository<StarRating>,
     @InjectRepository(SyncState)
     private readonly syncStateRepository: Repository<SyncState>,
+    @InjectRepository(HiddenBadge)
+    private readonly hiddenBadgesRepository: Repository<HiddenBadge>,
     private readonly snapshotService: SnapshotService,
     private readonly tournamentsService: TournamentsService,
     private readonly osuApi: OsuApiService,
@@ -99,11 +103,12 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     const players = await this.playersRepository.find({
       order: { pp: 'DESC' },
     });
-    return players.map((player) => this.toDto(player));
+    const hidden = await this.hiddenBadges();
+    return players.map((player) => this.toDto(player, hidden));
   }
 
   async getPlayer(id: number): Promise<PlayerDto> {
-    return this.toDto(await this.findPlayer(id));
+    return this.toDto(await this.findPlayer(id), await this.hiddenBadges());
   }
 
   // Last year's top 20, with today's usernames where we have them.
@@ -320,7 +325,7 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         ),
       );
     }
-    return this.toDto(player);
+    return this.toDto(player, await this.hiddenBadges());
   }
 
   // Imports the top `count` players of the FR pp ranking. Players that are
@@ -361,7 +366,10 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     if (update.adminNote !== undefined) {
       player.adminNote = update.adminNote;
     }
-    return this.toDto(await this.playersRepository.save(player));
+    return this.toDto(
+      await this.playersRepository.save(player),
+      await this.hiddenBadges(),
+    );
   }
 
   async deletePlayer(id: number): Promise<void> {
@@ -697,11 +705,58 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.ineligibilityReasons(player).length === 0;
   }
 
-  private toDto(player: Player): PlayerDto {
+  // Admin: every badge of the players, the latest first.
+  async getBadges(): Promise<AdminBadgeDto[]> {
+    const [players, hidden] = await Promise.all([
+      this.playersRepository.find(),
+      this.hiddenBadges(),
+    ]);
+    const badges = new Map<string, AdminBadgeDto>();
+    for (const player of players) {
+      for (const badge of player.badges) {
+        const winner = { id: player.id, username: player.username };
+        const known = badges.get(badge.imageUrl);
+        if (known) {
+          known.winners.push(winner);
+        } else {
+          badges.set(badge.imageUrl, {
+            ...badge,
+            hidden: hidden.has(badge.imageUrl),
+            winners: [winner],
+          });
+        }
+      }
+    }
+    return [...badges.values()].sort((a, b) =>
+      b.awardedAt.localeCompare(a.awardedAt),
+    );
+  }
+
+  async setBadgeHidden(
+    imageUrl: string,
+    hidden: boolean,
+  ): Promise<AdminBadgeDto[]> {
+    if (hidden) {
+      await this.hiddenBadgesRepository.save({ imageUrl });
+    } else {
+      await this.hiddenBadgesRepository.delete({ imageUrl });
+    }
+    return this.getBadges();
+  }
+
+  private async hiddenBadges(): Promise<Set<string>> {
+    const rows = await this.hiddenBadgesRepository.find();
+    return new Set(rows.map((row) => row.imageUrl));
+  }
+
+  private toDto(player: Player, hiddenBadges: Set<string>): PlayerDto {
     const reasons = this.ineligibilityReasons(player);
     const snapshot = this.legacyService.getSnapshot(player.id);
     return {
       ...player,
+      badges: player.badges.filter(
+        (badge) => !hiddenBadges.has(badge.imageUrl),
+      ),
       votable: reasons.length === 0,
       ineligibilityReasons: reasons,
       previous: snapshot && {

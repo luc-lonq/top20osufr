@@ -66,6 +66,13 @@ export interface PlayerBadge {
   url: string | null
 }
 
+// A badge in the admin list, with who won it.
+export interface AdminBadge extends PlayerBadge {
+  // Hidden by an admin: left out everywhere on the site.
+  hidden: boolean
+  winners: { id: number; username: string }[]
+}
+
 // One participant's result in a tournament.
 export interface TournamentStanding {
   osuId: number
@@ -261,6 +268,9 @@ export const api = {
   submitBallot: (entries: BallotEntry[]) =>
     send<Ballot>('PUT', '/votes/me', { entries }),
   ballots: () => request<Ballot[]>('/votes/ballots'),
+  badges: () => request<AdminBadge[]>('/badges'),
+  setBadgeHidden: (imageUrl: string, hidden: boolean) =>
+    send<AdminBadge[]>('PATCH', '/badges', { imageUrl, hidden }),
   setBallotExcluded: (id: number, excluded: boolean) =>
     send<Ballot>('PATCH', `/votes/ballots/${id}`, { excluded }),
   results: () => request<Results>('/votes/results'),
