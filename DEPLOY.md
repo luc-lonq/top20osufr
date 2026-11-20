@@ -30,6 +30,8 @@ des données personnelles) :
 
 ```sh
 scp backend/database.sqlite <serveur>:osufr20-2026/backend/database.sqlite
+# Sur le serveur : lisible par l'utilisateur du conteneur
+chmod 644 backend/database.sqlite
 ```
 
 Puis sur le serveur :
