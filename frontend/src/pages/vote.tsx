@@ -2,7 +2,7 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   pointerWithin,
   rectIntersection,
@@ -218,9 +218,10 @@ function BallotEditor({
 
   const sensors = useSensors(
     // A small distance keeps plain clicks working on draggable cards.
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // Touch: a swipe scrolls the lists, a long press picks the player up.
     useSensor(TouchSensor, {
-      activationConstraint: { delay: 150, tolerance: 6 },
+      activationConstraint: { delay: 250, tolerance: 8 },
     }),
     useSensor(KeyboardSensor),
   )
@@ -460,7 +461,8 @@ function BallotEditor({
             </ul>
             <p className="text-sm text-ink-2">
               Astuce : un clic place le joueur à la première place libre. Glisse
-              un joueur ici pour le retirer.
+              un joueur ici pour le retirer. Sur téléphone, reste appuyé sur un
+              joueur pour le déplacer.
             </p>
           </DropZone>
         </div>
@@ -659,7 +661,8 @@ function DraggablePlayer({
       {...attributes}
       {...listeners}
       className={cn(
-        'touch-none',
+        // No iOS callout menu on the long press that starts a drag.
+        '[-webkit-touch-callout:none]',
         isDragging && 'opacity-30',
         drop.isOver && 'outline-2 outline-offset-1 outline-signal',
       )}
