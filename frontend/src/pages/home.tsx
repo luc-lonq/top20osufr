@@ -9,13 +9,14 @@ import { api, LOGIN_URL, type PointTier } from '@/lib/api'
 const WHO_CAN_VOTE = [
   'Avoir au moins 20 000 de playcount total.',
   'Être d’un pays francophone : France, Belgique, Suisse, Luxembourg, Canada et les autres pays ayant le français pour langue officielle.',
+  'Être le plus objectif possible, ce n\'est pas un concours de popularité. Les votes "troll" pourront ne pas être comptés.'
 ]
 
 const WHO_CAN_BE_VOTED = [
   'Au moins 5 000 de playcount cumulé sur l’année.',
   'Être top 10k global le 1er janvier 2027 à 00h00',
   'Ne pas être restricted actuellement, ni l’avoir été 6 mois ou plus cette année pour cheat.',
-  'Les joueurs d’Outre-Mer comptent.',
+  'Il est possible de voter pour un joueur d\'Outre-Mer',
 ]
 
 export function HomePage() {
@@ -25,9 +26,9 @@ export function HomePage() {
         <section className="space-y-5">
           <h1 className="text-page">Top 20 osu! FR 2026</h1>
           <p className="max-w-[60ch] text-ink-2">
-            Chaque année, la communauté vote pour les 20 joueurs français qui
-            ont le plus marqué la saison. Avant de voter, tu peux regarder les
-            stats des candidats, leur progression depuis le 1er janvier, leurs
+            Bienvenue sur le site du vote des 20 meilleurs joueurs français de
+            l'année 2026. Avant de voter, tu peux regarder les stats des
+            candidats, leur progression depuis le 1er janvier, leurs
             meilleures plays et leurs résultats en tournoi.
           </p>
           <VoteAction />
@@ -36,8 +37,8 @@ export function HomePage() {
         <section className="space-y-4">
           <h2 className="text-xl">Le bulletin</h2>
           <p className="max-w-[60ch] text-ink-2">
-            Tu classes 20 joueurs, toutes les places doivent être remplies. Tu
-            bulletin peut être modifié avant la date limite du vote
+            Répartis 20 joueurs dans chaque catégorie de point, toutes les catégories doivent être remplies.
+            Ton bulletin peut être modifié avant la date limite du vote.
           </p>
           <PointsTable />
         </section>
@@ -50,11 +51,6 @@ export function HomePage() {
         <section className="space-y-4">
           <h2 className="text-xl">Pour qui voter</h2>
           <RuleList rules={WHO_CAN_BE_VOTED} />
-          <p className="max-w-[60ch] text-sm text-ink-2">
-            Sois le plus objectif possible, ce n’est pas un concours de
-            popularité. Les votes «&nbsp;troll&nbsp;» pourront ne pas être
-            comptés.
-          </p>
         </section>
       </div>
 

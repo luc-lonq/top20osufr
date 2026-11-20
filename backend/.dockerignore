@@ -1,3 +1,7 @@
 node_modules
 dist
 coverage
+.env
+# Mounted at runtime, never baked into the image.
+*.sqlite
+snapshots

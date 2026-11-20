@@ -1,0 +1,58 @@
+# Production: docker compose -f docker-compose.prod.yml up -d --build
+# See DEPLOY.md.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-osufr}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_DB: ${DB_NAME:-osufr}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-osufr}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-osufr}
+      OSU_CLIENT_ID: ${OSU_CLIENT_ID:?set OSU_CLIENT_ID in .env}
+      OSU_CLIENT_SECRET: ${OSU_CLIENT_SECRET:?set OSU_CLIENT_SECRET in .env}
+      OSU_REDIRECT_URI: https://${DOMAIN:?set DOMAIN in .env}/api/auth/callback
+      FRONTEND_URL: https://${DOMAIN}/
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ADMIN_OSU_IDS: ${ADMIN_OSU_IDS:-}
+      LEGACY_DB_PATH: /data/legacy.sqlite
+      SNAPSHOT_DIR: /app/snapshots
+      OSU_API_REQUESTS_PER_MINUTE: ${OSU_API_REQUESTS_PER_MINUTE:-}
+      OSU_API_BURST: ${OSU_API_BURST:-}
+    volumes:
+      # Last year's export, copied to the server by hand (not in git).
+      - ./backend/database.sqlite:/data/legacy.sqlite:ro
+      - snapshots:/app/snapshots
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    # Only reachable from the server: nginx proxies the domain to it.
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  db_data:
+  snapshots:
