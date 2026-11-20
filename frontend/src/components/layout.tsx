@@ -1,6 +1,14 @@
-import { MoonIcon, SignOutIcon, SunIcon } from '@phosphor-icons/react'
+import {
+  ListIcon,
+  MoonIcon,
+  SignOutIcon,
+  SunIcon,
+  XIcon,
+} from '@phosphor-icons/react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTheme } from 'next-themes'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -20,6 +28,10 @@ export function Layout() {
   async function logout() {
     await api.logout()
     queryClient.setQueryData(['session'], null)
+  }
+
+  function toggleTheme() {
+    setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
   }
 
   const links = [
@@ -42,7 +54,7 @@ export function Layout() {
           <span className="flex-1 bg-flag-red" />
         </div>
         <header className="border-b border-rule">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-3 sm:px-6">
+          <div className="mx-auto flex h-14 max-w-6xl items-center gap-x-8 px-4 sm:px-6">
             <NavLink
               to="/"
               aria-label="Top 20 osu! France 2026, accueil"
@@ -50,7 +62,8 @@ export function Layout() {
             >
               osu! FR 2026
             </NavLink>
-            <nav className="flex flex-wrap gap-x-5 gap-y-1">
+            {/* Phones get the links in a drawer. */}
+            <nav className="hidden gap-x-5 md:flex">
               {links.map((link) => (
                 <NavLink
                   key={link.to}
@@ -69,14 +82,13 @@ export function Layout() {
                 </NavLink>
               ))}
             </nav>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-1 md:gap-2">
               <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Changer de thème"
-                onClick={() =>
-                  setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')
-                }
+                className="max-md:hidden"
+                onClick={toggleTheme}
               >
                 {resolvedTheme === 'dark' ? <SunIcon /> : <MoonIcon />}
               </Button>
@@ -93,16 +105,25 @@ export function Layout() {
                     variant="ghost"
                     size="icon"
                     aria-label="Se déconnecter"
+                    className="max-md:hidden"
                     onClick={logout}
                   >
                     <SignOutIcon />
                   </Button>
                 </>
               ) : (
-                <Button asChild>
-                  <a href={LOGIN_URL}>Connexion osu!</a>
+                <Button asChild className="max-md:h-8 max-md:px-3">
+                  <a href={LOGIN_URL}>
+                    Connexion<span className="max-[359px]:hidden"> osu!</span>
+                  </a>
                 </Button>
               )}
+              <MobileMenu
+                links={links}
+                dark={resolvedTheme === 'dark'}
+                onToggleTheme={toggleTheme}
+                onLogout={user ? logout : undefined}
+              />
             </div>
           </div>
         </header>
@@ -126,5 +147,96 @@ export function Layout() {
         </div>
       </footer>
     </div>
+  )
+}
+
+// Phones: a menu button opening the links in a drawer from the right.
+function MobileMenu({
+  links,
+  dark,
+  onToggleTheme,
+  onLogout,
+}: {
+  links: { to: string; label: string }[]
+  dark: boolean
+  onToggleTheme: () => void
+  // Set when signed in.
+  onLogout?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
+      <DialogPrimitive.Trigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Menu"
+          className="md:hidden"
+        >
+          <ListIcon className="size-5" />
+        </Button>
+      </DialogPrimitive.Trigger>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className="fixed inset-y-0 right-0 z-50 flex w-72 max-w-[85vw] flex-col border-l border-rule-2 bg-paper duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right"
+        >
+          <div className="flex h-14 items-center justify-between border-b border-rule px-4">
+            <DialogPrimitive.Title className="font-display text-xl leading-none">
+              Menu
+            </DialogPrimitive.Title>
+            <DialogPrimitive.Close asChild>
+              <Button variant="ghost" size="icon" aria-label="Fermer">
+                <XIcon className="size-5" />
+              </Button>
+            </DialogPrimitive.Close>
+          </div>
+          <nav className="flex flex-col py-2">
+            {links.map((link) => (
+              <NavLink
+                key={link.to}
+                to={link.to}
+                end={link.to === '/'}
+                onClick={() => setOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    'border-l-[3px] px-4 py-3 text-lg font-medium transition-colors',
+                    isActive
+                      ? 'border-signal bg-paper-2 text-ink'
+                      : 'border-transparent text-ink-2 hover:bg-paper-2 hover:text-ink',
+                  )
+                }
+              >
+                {link.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="mt-auto flex flex-col gap-1 border-t border-rule p-2">
+            <Button
+              variant="ghost"
+              className="h-11 justify-start gap-3 px-3 text-base"
+              onClick={onToggleTheme}
+            >
+              {dark ? <SunIcon /> : <MoonIcon />}
+              {dark ? 'Thème clair' : 'Thème sombre'}
+            </Button>
+            {onLogout && (
+              <Button
+                variant="ghost"
+                className="h-11 justify-start gap-3 px-3 text-base"
+                onClick={() => {
+                  setOpen(false)
+                  onLogout()
+                }}
+              >
+                <SignOutIcon />
+                Se déconnecter
+              </Button>
+            )}
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }

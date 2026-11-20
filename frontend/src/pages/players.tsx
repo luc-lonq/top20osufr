@@ -26,9 +26,6 @@ export function PlayersPage() {
     <div className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-page">Joueurs</h1>
-        <p className="text-ink-2">
-          Le ranking français et évolution depuis le 1er janvier 2026.
-        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -40,7 +37,7 @@ export function PlayersPage() {
 
       {error && <p className="text-destructive">{error.message}</p>}
 
-      <div className="grid gap-x-10 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2 sm:gap-y-12 lg:grid-cols-3">
         {isPending &&
           Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-60 w-full" />

@@ -3,7 +3,16 @@ import { Link, useSearchParams } from 'react-router'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   api,
   type AdminBadge,
@@ -41,69 +50,106 @@ export function TournamentsPage() {
     <div className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-page">Tournois 2026</h1>
-        <p className="text-ink-2">
-          Les résultats des tournois français de l’année.
-        </p>
       </div>
 
       {error && <p className="text-destructive">{error.message}</p>}
       {isPending && <Skeleton className="h-96 w-full" />}
       {tournaments && tournaments.length > 0 && (
-        <Tabs
-          value={params.get('t') ?? tournaments[0].slug}
-          onValueChange={(slug) => setParams({ t: slug }, { replace: true })}
-          className="gap-0"
-        >
-          <TabsList className="max-w-full flex-wrap justify-start gap-1 bg-paper-2 p-1">
-            {tournaments.map((tournament) => (
-              <TabsTrigger
-                key={tournament.slug}
-                value={tournament.slug}
-                className="h-9 flex-none px-4 text-sm"
-              >
-                {tournament.name}
-              </TabsTrigger>
-            ))}
-            <TabsTrigger
-              value={WORLD_CUPS_TAB}
-              className="h-9 flex-none px-4 text-sm"
-            >
+        <TournamentView
+          tournaments={tournaments}
+          // An unknown slug in the URL falls back to the latest tournament.
+          selected={
+            [
+              ...tournaments.map((t) => t.slug),
+              WORLD_CUPS_TAB,
+              BADGES_TAB,
+            ].find((slug) => slug === params.get('t')) ?? tournaments[0].slug
+          }
+          onSelect={(slug) => setParams({ t: slug }, { replace: true })}
+          worldCups={worldCups.data}
+          badges={badges}
+        />
+      )}
+    </div>
+  )
+}
+
+function TournamentView({
+  tournaments,
+  selected,
+  onSelect,
+  worldCups,
+  badges,
+}: {
+  tournaments: Tournament[]
+  selected: string
+  onSelect: (slug: string) => void
+  worldCups: WorldCup[] | undefined
+  badges: { data?: AdminBadge[]; error: Error | null }
+}) {
+  const tournament = tournaments.find((t) => t.slug === selected)
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Select value={selected} onValueChange={onSelect}>
+          <SelectTrigger
+            aria-label="Choisir un tournoi"
+            className="h-11! w-full bg-paper-2 px-4 text-base font-medium sm:w-auto sm:min-w-96"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectGroup>
+              <SelectLabel>Tournois</SelectLabel>
+              {tournaments.map((t) => (
+                <SelectItem
+                  key={t.slug}
+                  value={t.slug}
+                  className="py-2 text-sm"
+                >
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+            <SelectSeparator />
+            <SelectItem value={WORLD_CUPS_TAB} className="py-2 text-sm">
               Équipes de France
-            </TabsTrigger>
-            <TabsTrigger
-              value={BADGES_TAB}
-              className="h-9 flex-none px-4 text-sm"
-            >
+            </SelectItem>
+            <SelectItem value={BADGES_TAB} className="py-2 text-sm">
               Badges
-            </TabsTrigger>
-          </TabsList>
-          {tournaments.map((tournament) => (
-            <TabsContent
-              key={tournament.slug}
-              value={tournament.slug}
-              className="mt-8"
-            >
-              <TournamentResults tournament={tournament} />
-            </TabsContent>
-          ))}
-          <TabsContent value={WORLD_CUPS_TAB} className="mt-8">
-            {worldCups.data ? (
-              <NationalTeams cups={worldCups.data} />
-            ) : (
-              <Skeleton className="h-72 w-full" />
-            )}
-          </TabsContent>
-          <TabsContent value={BADGES_TAB} className="mt-8">
-            {badges.error && (
-              <p className="text-destructive">{badges.error.message}</p>
-            )}
-            {badges.data ? (
-              <BadgeWinners wins={badges.data} />
-            ) : (
-              !badges.error && <Skeleton className="h-72 w-full" />
-            )}
-          </TabsContent>
-        </Tabs>
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {tournament && (
+          <a
+            href={tournament.url}
+            target="_blank"
+            rel="noreferrer"
+            className="link-spot text-sm font-medium"
+          >
+            Page du tournoi
+          </a>
+        )}
+      </div>
+
+      {tournament && <TournamentResults tournament={tournament} />}
+      {selected === WORLD_CUPS_TAB &&
+        (worldCups ? (
+          <NationalTeams cups={worldCups} />
+        ) : (
+          <Skeleton className="h-72 w-full" />
+        ))}
+      {selected === BADGES_TAB && (
+        <>
+          {badges.error && (
+            <p className="text-destructive">{badges.error.message}</p>
+          )}
+          {badges.data ? (
+            <BadgeWinners wins={badges.data} />
+          ) : (
+            !badges.error && <Skeleton className="h-72 w-full" />
+          )}
+        </>
       )}
     </div>
   )
@@ -204,18 +250,7 @@ function TournamentResults({ tournament }: { tournament: Tournament }) {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-        <h2 className="max-w-none text-2xl">{tournament.name}</h2>
-        <a
-          href={tournament.url}
-          target="_blank"
-          rel="noreferrer"
-          className="link-spot text-sm font-medium"
-        >
-          Page du tournoi
-        </a>
-      </div>
-
+      <h2 className="sr-only">{tournament.name}</h2>
       <Standings results={ranked} showSeed={tournament.hasQualifiers} />
 
       {outInQualifiers.length > 0 && (
@@ -254,16 +289,16 @@ function Standings({
   const rest = results.filter((r) => !podium.includes(r))
   return (
     <div className="space-y-6">
-      <ol className="grid gap-3 sm:grid-cols-3">
+      <ol className="grid gap-2 sm:grid-cols-3 sm:gap-3">
         {podium.map((result) => (
           <li
             key={result.osuId}
-            className="flex items-center gap-4 border-t border-rule-2 bg-paper-2 px-4 py-3"
+            className="flex items-center gap-3 border-t border-rule-2 bg-paper-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3"
           >
-            <span className="font-display text-3xl leading-none">
+            <span className="w-11 shrink-0 font-display text-2xl leading-none sm:w-auto sm:text-3xl">
               {placementLabel(result.placement)}
             </span>
-            <div className="min-w-0 text-lg">
+            <div className="min-w-0 sm:text-lg">
               <PlayerName result={result} avatarClassName="size-9" />
               {showSeed && result.seed !== null && (
                 <p className="mt-0.5 text-sm text-ink-3">Seed #{result.seed}</p>

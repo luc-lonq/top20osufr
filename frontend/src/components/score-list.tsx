@@ -67,16 +67,17 @@ function ScoreRow({
         />
       )}
 
+      {/* Phones: map and pp side by side, the hit counts as one line. */}
       <div
         className={cn(
-          'grid items-center gap-x-6 gap-y-3 px-3 py-4',
+          'grid items-start gap-x-3 px-2 py-3 md:items-center md:gap-x-6 md:gap-y-3 md:px-3 md:py-4',
           position === undefined
-            ? 'md:grid-cols-[minmax(0,1fr)_auto_7rem]'
-            : 'grid-cols-[2.25rem_minmax(0,1fr)] md:grid-cols-[2.25rem_minmax(0,1fr)_auto_7rem]',
+            ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_7rem]'
+            : 'grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[2.25rem_minmax(0,1fr)_auto_7rem]',
         )}
       >
         {position !== undefined && (
-          <span className="row-span-3 self-start font-display text-xl leading-none md:row-span-1 md:self-center">
+          <span className="font-display text-base leading-snug md:text-xl md:leading-none">
             {position}
           </span>
         )}
@@ -85,12 +86,12 @@ function ScoreRow({
           {'player' in score && (
             <Link
               to={`/players/${score.player.id}`}
-              className="mb-1.5 flex w-fit items-center gap-2 text-sm font-bold underline-offset-4 hover:underline"
+              className="mb-1 flex w-fit max-w-full items-center gap-2 text-sm font-bold underline-offset-4 hover:underline md:mb-1.5"
             >
               <PlayerAvatar
                 username={score.player.username}
                 avatarUrl={score.player.avatarUrl}
-                className="size-6"
+                className="size-5 md:size-6"
               />
               <CountryFlag countryCode={score.player.countryCode} />
               {score.player.username}
@@ -105,8 +106,10 @@ function ScoreRow({
             {score.beatmap.title}
           </a>
           <p className="truncate text-sm text-ink-2">{score.beatmap.artist}</p>
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-sm text-ink-2">
-            <span>[{score.beatmap.version}]</span>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-ink-2 md:gap-x-3 md:text-sm">
+            <span className="max-w-full truncate">
+              [{score.beatmap.version}]
+            </span>
             <span className="flex items-center gap-0.5 font-semibold text-ink">
               {score.beatmap.starRating.toFixed(2)}
               <StarIcon
@@ -119,15 +122,32 @@ function ScoreRow({
             {score.mods.map((mod) => (
               <span
                 key={mod}
-                className="rounded-full border border-ink-3 px-2 text-xs font-bold text-ink"
+                className="rounded-full border border-ink-3 px-1.5 text-[0.6875rem] font-bold text-ink md:px-2 md:text-xs"
               >
                 {mod}
               </span>
             ))}
           </p>
+          <p className="pt-1 text-xs text-ink-2 md:hidden">
+            <span className="font-semibold text-ink">
+              {formatNumber(score.maxCombo)}x
+            </span>
+            {score.mapMaxCombo !== null &&
+              ` / ${formatNumber(score.mapMaxCombo)}x`}
+            {' · '}
+            {formatNumber(score.count300)} / {formatNumber(score.count100)} /{' '}
+            {formatNumber(score.count50)} /{' '}
+            <span
+              className={cn(
+                score.countMiss > 0 && 'font-semibold text-signal-text',
+              )}
+            >
+              {formatNumber(score.countMiss)} miss
+            </span>
+          </p>
         </div>
 
-        <dl className="grid grid-cols-[8rem_repeat(4,2.75rem)] gap-x-3 text-sm max-sm:grid-cols-[7rem_repeat(4,minmax(0,1fr))]">
+        <dl className="hidden grid-cols-[8rem_repeat(4,2.75rem)] gap-x-3 text-sm md:grid">
           <div>
             <dt className="text-xs text-ink-3">Combo</dt>
             <dd className="font-semibold whitespace-nowrap">
@@ -150,16 +170,18 @@ function ScoreRow({
           />
         </dl>
 
-        <div className="md:text-right">
+        <div className="text-right">
           {score.pp === null ? (
             <p className="text-sm text-ink-3">Pas ranked</p>
           ) : (
-            <p className="text-2xl leading-none font-semibold">
+            <p className="text-lg leading-tight font-semibold whitespace-nowrap md:text-2xl md:leading-none">
               {formatNumber(score.pp)}
-              <span className="ml-1 text-sm font-medium text-ink-2">pp</span>
+              <span className="ml-1 text-xs font-medium text-ink-2 md:text-sm">
+                pp
+              </span>
             </p>
           )}
-          <p className="mt-2 text-sm font-medium">
+          <p className="mt-1 text-xs font-medium whitespace-nowrap md:mt-2 md:text-sm">
             <span className={cn('font-bold', rank.className)}>
               {rank.label}
             </span>{' '}

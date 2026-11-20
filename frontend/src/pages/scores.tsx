@@ -23,10 +23,6 @@ export function ScoresPage() {
     <div className="space-y-8">
       <div className="space-y-3">
         <h1 className="text-page">Top plays 2026</h1>
-        <p className="text-ink-2">
-          Les plays qui rapportent le plus de pp, réalisées en 2026 par les
-          candidats.
-        </p>
       </div>
 
       {error && <p className="text-destructive">{error.message}</p>}

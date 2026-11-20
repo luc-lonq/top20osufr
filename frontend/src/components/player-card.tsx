@@ -61,7 +61,7 @@ export function PlayerCard({
         !player.votable && 'text-ink-3',
       )}
     >
-      <div className="relative isolate flex min-h-28 items-start gap-3 overflow-hidden px-3 py-4">
+      <div className="relative isolate flex items-start gap-3 overflow-hidden px-2 py-3 sm:min-h-28 sm:px-3 sm:py-4">
         {/* The player's osu! banner, fading out towards the stats. */}
         {player.coverUrl && (
           <img
@@ -72,7 +72,8 @@ export function PlayerCard({
           />
         )}
         {position !== undefined && (
-          <span className="w-12 shrink-0 font-display text-[2rem] leading-none">
+          // Grows past 99 instead of running under the avatar.
+          <span className="min-w-9 shrink-0 font-display text-2xl leading-none sm:min-w-12 sm:text-[2rem]">
             {position}
           </span>
         )}
@@ -106,20 +107,25 @@ export function PlayerCard({
         </div>
       </div>
 
-      <dl className="border-t border-rule">
+      {/* Phones: a 2 by 2 grid; wider: one ruled row per figure. */}
+      <dl className="grid grid-cols-2 border-t border-rule sm:block">
         {rows.map((row) => (
           <div
             key={row.label}
-            className="grid grid-cols-[minmax(0,1fr)_auto_5rem] items-baseline gap-x-3 border-b border-rule py-2.5"
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 border-b border-rule px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_5rem] sm:gap-x-3 sm:px-0 sm:py-2.5"
           >
-            <dt className="text-sm text-ink-2">{row.label}</dt>
-            <dd className="text-right font-semibold">{row.value}</dd>
-            <dd className="text-right [&>span]:text-sm">{row.delta}</dd>
+            <dt className="col-span-2 text-xs text-ink-3 sm:col-span-1 sm:text-sm sm:text-ink-2">
+              {row.label}
+            </dt>
+            <dd className="font-semibold sm:text-right">{row.value}</dd>
+            <dd className="sm:text-right [&>span]:text-xs sm:[&>span]:text-sm">
+              {row.delta}
+            </dd>
           </div>
         ))}
       </dl>
 
-      <div className="relative z-10 pt-2 text-sm">
+      <div className="relative z-10 px-2 pt-1.5 text-xs sm:px-0 sm:pt-2 sm:text-sm">
         {player.votable ? (
           <span className="text-ink-3">Éligible</span>
         ) : (
