@@ -12,9 +12,7 @@ export function Delta({
   className?: string
 }) {
   if (value === null) {
-    return (
-      <span className={cn('text-xs text-ink-3', className)}>nouveau</span>
-    )
+    return <span className={cn('text-xs text-ink-3', className)}>nouveau</span>
   }
   const rounded = Math.round(value)
   if (rounded === 0) {
@@ -30,7 +28,9 @@ export function Delta({
       )}
     >
       <span aria-hidden>{up ? '▲' : '▼'}</span>
-      <span className="sr-only">{up ? 'en hausse de' : 'en baisse de'}</span>{' '}
+      <span className="sr-only">
+        {up ? 'en hausse de' : 'en baisse de'}
+      </span>{' '}
       {formatNumber(Math.abs(rounded))}
       {suffix}
     </span>

@@ -10,19 +10,6 @@ import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Switch } from '@/components/ui/switch'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useLoadMore } from '@/hooks/use-load-more'
 import { useSession } from '@/hooks/use-session'
 import { useSyncStatus } from '@/hooks/use-sync-status'
@@ -42,7 +29,7 @@ const MIN_CANDIDATE_YEAR_PLAYCOUNT = 5000
 export function AdminPage() {
   const session = useSession()
   if (session.isPending) {
-    return <Skeleton className="h-60 w-full" />
+    return <div className="skeleton h-60 w-full" />
   }
   if (!session.data?.isAdmin) {
     return <p className="font-semibold">Accès réservé aux admins.</p>
@@ -51,26 +38,50 @@ export function AdminPage() {
   return (
     <div className="space-y-8">
       <h1 className="text-page">Admin</h1>
-      <Tabs defaultValue="players">
-        <TabsList>
-          <TabsTrigger value="players">Joueurs</TabsTrigger>
-          <TabsTrigger value="results">Résultats</TabsTrigger>
-          <TabsTrigger value="ballots">Bulletins</TabsTrigger>
-          <TabsTrigger value="badges">Badges</TabsTrigger>
-        </TabsList>
-        <TabsContent value="players" className="mt-6">
+      {/* daisyUI radio tabs: each tab's panel follows its input. */}
+      <div role="tablist" className="tabs tabs-border">
+        <input
+          type="radio"
+          name="admin-tabs"
+          role="tab"
+          className="tab"
+          aria-label="Joueurs"
+          defaultChecked
+        />
+        <div role="tabpanel" className="tab-content pt-6">
           <PlayersAdmin />
-        </TabsContent>
-        <TabsContent value="results" className="mt-6">
+        </div>
+        <input
+          type="radio"
+          name="admin-tabs"
+          role="tab"
+          className="tab"
+          aria-label="Résultats"
+        />
+        <div role="tabpanel" className="tab-content pt-6">
           <ResultsAdmin />
-        </TabsContent>
-        <TabsContent value="ballots" className="mt-6">
+        </div>
+        <input
+          type="radio"
+          name="admin-tabs"
+          role="tab"
+          className="tab"
+          aria-label="Bulletins"
+        />
+        <div role="tabpanel" className="tab-content pt-6">
           <BallotsAdmin />
-        </TabsContent>
-        <TabsContent value="badges" className="mt-6">
+        </div>
+        <input
+          type="radio"
+          name="admin-tabs"
+          role="tab"
+          className="tab"
+          aria-label="Badges"
+        />
+        <div role="tabpanel" className="tab-content pt-6">
           <BadgesAdmin />
-        </TabsContent>
-      </Tabs>
+        </div>
+      </div>
     </div>
   )
 }
@@ -137,19 +148,20 @@ function PlayersAdmin() {
               add.mutate()
             }}
           >
-            <Input
+            <input
               id="add-player"
-              className="bg-paper"
+              className="input w-full bg-paper"
               placeholder="Pseudo ou id osu!"
               value={user}
               onChange={(event) => setUser(event.target.value)}
             />
-            <Button
+            <button
+              className="btn btn-primary"
               type="submit"
               disabled={sync.frozen || !user.trim() || add.isPending}
             >
               Ajouter
-            </Button>
+            </button>
           </form>
         </div>
         <div className="space-y-2">
@@ -157,21 +169,22 @@ function PlayersAdmin() {
             Importer le classement FR
           </label>
           <div className="flex gap-2">
-            <Input
+            <input
               id="import-count"
-              className="w-24 bg-paper"
+              className="input w-full w-24 bg-paper"
               type="number"
               min={1}
               max={500}
               value={importCount}
               onChange={(event) => setImportCount(Number(event.target.value))}
             />
-            <Button
+            <button
+              className="btn btn-primary"
               disabled={sync.frozen || importPlayers.isPending}
               onClick={() => importPlayers.mutate()}
             >
               {importPlayers.isPending ? 'Import…' : 'Importer le top'}
-            </Button>
+            </button>
           </div>
         </div>
         <div className="space-y-2">
@@ -181,56 +194,58 @@ function PlayersAdmin() {
               ? 'Figées pour le vote : plus aucune mise à jour.'
               : 'Synchro automatique toutes les 6 h. Gel le 1er janvier 2027 à 00:00.'}
           </p>
-          <Button
-            variant="outline"
-            className="bg-paper"
+          <button
+            className="btn btn-outline bg-paper"
+
             disabled={sync.frozen || refresh.isPending}
             onClick={() => refresh.mutate()}
           >
             {refresh.isPending ? 'Mise à jour…' : 'Rafraîchir tous les joueurs'}
-          </Button>
+          </button>
         </div>
       </div>
 
       <div className="overflow-x-auto border-t border-rule-2">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Joueur</TableHead>
-              <TableHead className="text-right">Rang</TableHead>
-              <TableHead className="text-right">Playcount 2026</TableHead>
-              <TableHead>Statut</TableHead>
-              <TableHead>Éligible</TableHead>
-              <TableHead>Note admin</TableHead>
-              <TableHead />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {players.isPending && (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Skeleton className="h-8 w-full" />
-                </TableCell>
-              </TableRow>
-            )}
-            {players.data?.pages
-              .flatMap((page) => page.items)
-              .map((player) => (
-                <PlayerAdminRow
-                  key={player.id}
-                  player={player}
-                  onChanged={invalidate}
-                />
-              ))}
-            {players.isFetchingNextPage && (
-              <TableRow>
-                <TableCell colSpan={7}>
-                  <Skeleton className="h-8 w-full" />
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Joueur</th>
+                <th className="text-right">Rang</th>
+                <th className="text-right">Playcount 2026</th>
+                <th>Statut</th>
+                <th>Éligible</th>
+                <th>Note admin</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {players.isPending && (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="skeleton h-8 w-full" />
+                  </td>
+                </tr>
+              )}
+              {players.data?.pages
+                .flatMap((page) => page.items)
+                .map((player) => (
+                  <PlayerAdminRow
+                    key={player.id}
+                    player={player}
+                    onChanged={invalidate}
+                  />
+                ))}
+              {players.isFetchingNextPage && (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="skeleton h-8 w-full" />
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
         <div ref={sentinel} className="h-px" aria-hidden />
       </div>
     </div>
@@ -246,10 +261,8 @@ function PlayerAdminRow({
 }) {
   const [note, setNote] = useState(player.adminNote)
   const update = useMutation({
-    mutationFn: (changes: {
-      eligible?: boolean | null
-      adminNote?: string
-    }) => api.updatePlayer(player.id, changes),
+    mutationFn: (changes: { eligible?: boolean | null; adminNote?: string }) =>
+      api.updatePlayer(player.id, changes),
     onSuccess: onChanged,
     onError: (error) => toast.error(error.message),
   })
@@ -260,8 +273,8 @@ function PlayerAdminRow({
   })
 
   return (
-    <TableRow>
-      <TableCell>
+    <tr>
+      <td>
         <Link
           to={`/players/${player.id}`}
           className="flex items-center gap-2 font-bold underline-offset-4 hover:underline"
@@ -273,11 +286,9 @@ function PlayerAdminRow({
           />
           <CountryFlag countryCode={player.countryCode} /> {player.username}
         </Link>
-      </TableCell>
-      <TableCell className="text-right">
-        {formatRank(player.globalRank)}
-      </TableCell>
-      <TableCell
+      </td>
+      <td className="text-right">{formatRank(player.globalRank)}</td>
+      <td
         className={cn(
           'text-right',
           player.yearPlayCount < MIN_CANDIDATE_YEAR_PLAYCOUNT &&
@@ -285,8 +296,8 @@ function PlayerAdminRow({
         )}
       >
         {formatNumber(player.yearPlayCount)}
-      </TableCell>
-      <TableCell>
+      </td>
+      <td>
         {player.votable ? (
           <span className="text-sm">Votable</span>
         ) : (
@@ -294,33 +305,37 @@ function PlayerAdminRow({
             {player.ineligibilityReasons.join(', ')}
           </span>
         )}
-      </TableCell>
-      <TableCell>
+      </td>
+      <td>
         <div className="flex items-center gap-2">
-          <Switch
+          <input
+            type="checkbox"
+            role="switch"
+            className="toggle toggle-sm toggle-primary"
             checked={player.eligible}
             disabled={update.isPending}
-            onCheckedChange={(eligible) => update.mutate({ eligible })}
+            onChange={(event) =>
+              update.mutate({ eligible: event.target.checked })
+            }
           />
           {player.eligibilityOverridden ? (
-            <Button
-              variant="link"
-              size="xs"
-              className="px-0"
+            <button
+              className="btn btn-link btn-xs px-0"
+
               title="Revenir à la règle des 5 000 playcount"
               disabled={update.isPending}
               onClick={() => update.mutate({ eligible: null })}
             >
               Manuel, revenir en auto
-            </Button>
+            </button>
           ) : (
             <span className="text-xs text-ink-3">Auto</span>
           )}
         </div>
-      </TableCell>
-      <TableCell>
-        <Input
-          className="h-8 min-w-48"
+      </td>
+      <td>
+        <input
+          className="input w-full h-8 min-w-48"
           aria-label={`Note admin pour ${player.username}`}
           placeholder="Raison, ex. restricted 6 mois"
           value={note}
@@ -331,11 +346,11 @@ function PlayerAdminRow({
             }
           }}
         />
-      </TableCell>
-      <TableCell>
-        <Button
-          variant="ghost"
-          size="icon"
+      </td>
+      <td>
+        <button
+          className="btn btn-ghost btn-square"
+
           aria-label={`Retirer ${player.username}`}
           disabled={remove.isPending}
           onClick={() => {
@@ -345,9 +360,9 @@ function PlayerAdminRow({
           }}
         >
           <TrashIcon />
-        </Button>
-      </TableCell>
-    </TableRow>
+        </button>
+      </td>
+    </tr>
   )
 }
 
@@ -355,19 +370,18 @@ function ResultsAdmin() {
   const results = useQuery({ queryKey: ['results'], queryFn: api.results })
 
   if (results.isPending) {
-    return <Skeleton className="h-60 w-full" />
+    return <div className="skeleton h-60 w-full" />
   }
   if (results.error) {
-    return <p className="text-destructive">{results.error.message}</p>
+    return <p className="text-error">{results.error.message}</p>
   }
   const { countedBallots, excludedBallots } = results.data
 
   return (
     <div className="space-y-6">
       <p className="text-sm text-ink-2">
-        <span className="font-bold text-ink">{countedBallots}</span>{' '}
-        bulletin(s) comptés,{' '}
-        <span className="font-bold text-ink">{excludedBallots}</span>{' '}
+        <span className="font-bold text-ink">{countedBallots}</span> bulletin(s)
+        comptés, <span className="font-bold text-ink">{excludedBallots}</span>{' '}
         exclu(s).
       </p>
       <ol className="ruled border-b border-b-rule">
@@ -390,12 +404,10 @@ function ResultCard({
 }) {
   const inTop = position <= 20
   return (
-    <div
-      className={cn('flex items-center gap-4 py-3', !inTop && 'text-ink-3')}
-    >
+    <div className={cn('flex items-center gap-4 py-3', !inTop && 'text-ink-3')}>
       <span
         className={cn(
-          'flex size-12 shrink-0 items-center justify-center font-display text-xl',
+          'flex size-12 shrink-0 items-center justify-center rounded-field font-display text-xl',
           position === 1 && 'bg-ink text-paper',
           position === 2 && 'outline-1 -outline-offset-1 outline-rule-2',
           position === 3 && 'bg-signal text-signal-ink',
@@ -423,9 +435,7 @@ function ResultCard({
         </p>
       </div>
       <div className="shrink-0 text-right">
-        <p className="font-display text-figure leading-none">
-          {result.points}
-        </p>
+        <p className="font-display text-figure leading-none">{result.points}</p>
         <p className="mt-1 text-xs text-ink-3">
           {result.votes} vote{result.votes > 1 ? 's' : ''}
         </p>
@@ -458,10 +468,10 @@ function BallotsAdmin() {
   })
 
   if (ballots.isPending) {
-    return <Skeleton className="h-60 w-full" />
+    return <div className="skeleton h-60 w-full" />
   }
   if (ballots.error) {
-    return <p className="text-destructive">{ballots.error.message}</p>
+    return <p className="text-error">{ballots.error.message}</p>
   }
   const list = ballots.data.pages.flatMap((page) => page.items)
 
@@ -471,66 +481,74 @@ function BallotsAdmin() {
 
   return (
     <div>
-    <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {list.map((ballot) => (
-        <li
-          key={ballot.id}
-          className={cn(
-            'border-t border-rule-2 bg-paper-2 p-4',
-            ballot.excluded && 'opacity-55',
-          )}
-        >
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <a
-                href={`https://osu.ppy.sh/users/${ballot.voterId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-2 font-bold underline-offset-4 hover:underline"
-              >
-                <CountryFlag countryCode={ballot.voterCountryCode} />
-                {ballot.voterUsername}
-              </a>
-              <span className="text-sm text-ink-3">
-                {formatDate(ballot.updatedAt)}
-              </span>
-            </div>
-            <label className="flex items-center gap-2 text-sm font-medium">
-              <Switch
-                checked={!ballot.excluded}
-                onCheckedChange={(counted) =>
-                  setExcluded.mutate({ id: ballot.id, excluded: !counted })
-                }
-              />
-              {ballot.excluded ? 'Exclu' : 'Compté'}
-            </label>
-          </div>
-
-          <ol className="mt-3">
-            {[...ballot.entries]
-              .sort((a, b) => b.points - a.points)
-              .map((entry, index) => (
-                <li
-                  key={entry.playerId}
-                  className="flex items-baseline gap-2 border-b border-rule py-1.5 text-sm"
+      <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {list.map((ballot) => (
+          <li
+            key={ballot.id}
+            className={cn(
+              'rounded-box bg-paper-2 p-4',
+              ballot.excluded && 'opacity-55',
+            )}
+          >
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <a
+                  href={`https://osu.ppy.sh/users/${ballot.voterId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 font-bold underline-offset-4 hover:underline"
                 >
-                  <span className="w-5 shrink-0 text-right text-ink-3">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium">
-                    {entry.username ?? `#${entry.playerId}`}
-                  </span>
-                  <span className="shrink-0 text-xs text-ink-3">
-                    {entry.points} pts
-                  </span>
-                </li>
-              ))}
-          </ol>
-        </li>
-      ))}
-    </ol>
-    {ballots.isFetchingNextPage && <Skeleton className="mt-4 h-40 w-full" />}
-    <div ref={sentinel} className="h-px" aria-hidden />
+                  <CountryFlag countryCode={ballot.voterCountryCode} />
+                  {ballot.voterUsername}
+                </a>
+                <span className="text-sm text-ink-3">
+                  {formatDate(ballot.updatedAt)}
+                </span>
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="toggle toggle-sm toggle-primary"
+                  checked={!ballot.excluded}
+                  onChange={(event) =>
+                    setExcluded.mutate({
+                      id: ballot.id,
+                      excluded: !event.target.checked,
+                    })
+                  }
+                />
+                {ballot.excluded ? 'Exclu' : 'Compté'}
+              </label>
+            </div>
+
+            <ol className="mt-3">
+              {[...ballot.entries]
+                .sort((a, b) => b.points - a.points)
+                .map((entry, index) => (
+                  <li
+                    key={entry.playerId}
+                    className="flex items-baseline gap-2 border-b border-rule py-1.5 text-sm"
+                  >
+                    <span className="w-5 shrink-0 text-right text-ink-3">
+                      {index + 1}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {entry.username ?? `#${entry.playerId}`}
+                    </span>
+                    <span className="shrink-0 text-xs text-ink-3">
+                      {entry.points} pts
+                    </span>
+                  </li>
+                ))}
+            </ol>
+          </li>
+        ))}
+      </ol>
+      {ballots.isFetchingNextPage && (
+        <div className="skeleton mt-4 h-40 w-full" />
+      )}
+      <div ref={sentinel} className="h-px" aria-hidden />
     </div>
   )
 }
@@ -557,10 +575,10 @@ function BadgesAdmin() {
   })
 
   if (badges.isPending) {
-    return <Skeleton className="h-60 w-full" />
+    return <div className="skeleton h-60 w-full" />
   }
   if (badges.error) {
-    return <p className="text-destructive">{badges.error.message}</p>
+    return <p className="text-error">{badges.error.message}</p>
   }
   if (badges.data.length === 0) {
     return <p className="py-8 text-ink-3">Aucun badge obtenu en 2026.</p>
@@ -628,9 +646,12 @@ function BadgeAdminRow({
         </div>
       </div>
       <label className="flex shrink-0 items-center gap-2 text-sm font-medium">
-        <Switch
+        <input
+          type="checkbox"
+          role="switch"
+          className="toggle toggle-sm toggle-primary"
           checked={!badge.hidden}
-          onCheckedChange={(shown) => onHiddenChange(!shown)}
+          onChange={(event) => onHiddenChange(!event.target.checked)}
         />
         {badge.hidden ? 'Masqué' : 'Affiché'}
       </label>

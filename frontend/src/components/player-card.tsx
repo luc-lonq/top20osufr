@@ -3,11 +3,6 @@ import { BadgeStrip } from '@/components/badges'
 import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip'
 import type { Player } from '@/lib/api'
 import { ppGain, rankGain } from '@/lib/evolution'
 import { formatNumber, formatPlace, formatRank } from '@/lib/format'
@@ -57,11 +52,11 @@ export function PlayerCard({
   return (
     <article
       className={cn(
-        'group relative flex flex-col border-t border-rule-2',
+        'group relative flex flex-col overflow-hidden rounded-box bg-paper-2',
         !player.votable && 'text-ink-3',
       )}
     >
-      <div className="relative isolate flex items-start gap-3 overflow-hidden px-2 py-3 sm:min-h-28 sm:px-3 sm:py-4">
+      <div className="relative isolate flex items-start gap-3 overflow-hidden px-4 py-4 sm:min-h-32 sm:px-5 sm:py-5">
         {/* The player's osu! banner, fading out towards the stats. */}
         {player.coverUrl && (
           <img
@@ -112,7 +107,7 @@ export function PlayerCard({
         {rows.map((row) => (
           <div
             key={row.label}
-            className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 border-b border-rule px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_5rem] sm:gap-x-3 sm:px-0 sm:py-2.5"
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 border-b border-rule px-4 py-2 sm:grid-cols-[minmax(0,1fr)_auto_5rem] sm:gap-x-3 sm:px-5 sm:py-3"
           >
             <dt className="col-span-2 text-xs text-ink-3 sm:col-span-1 sm:text-sm sm:text-ink-2">
               {row.label}
@@ -125,23 +120,22 @@ export function PlayerCard({
         ))}
       </dl>
 
-      <div className="relative z-10 px-2 pt-1.5 text-xs sm:px-0 sm:pt-2 sm:text-sm">
+      <div className="relative z-10 px-4 py-3 text-xs sm:px-5 sm:py-4 sm:text-sm">
         {player.votable ? (
           <span className="text-ink-3">Éligible</span>
         ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="font-bold text-signal-text underline decoration-dotted underline-offset-4"
-              >
-                Non éligible
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {player.ineligibilityReasons.join(', ')}
-            </TooltipContent>
-          </Tooltip>
+          // daisyUI tooltip: on hover, and on focus (a tap on phones).
+          <span
+            className="tooltip tooltip-right"
+            data-tip={player.ineligibilityReasons.join(', ')}
+          >
+            <button
+              type="button"
+              className="font-bold text-signal-text underline decoration-dotted underline-offset-4"
+            >
+              Non éligible
+            </button>
+          </span>
         )}
       </div>
     </article>

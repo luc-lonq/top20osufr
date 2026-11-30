@@ -25,6 +25,8 @@ export interface TournamentStandingDto {
 export interface WorldCupDto {
   slug: string;
   name: string;
+  // France's final place [from, to].
+  placement: [number, number];
   team: Omit<TournamentStandingDto, 'placement' | 'seed'>[];
 }
 
@@ -69,6 +71,7 @@ export class TournamentsService {
     return WORLD_CUPS_2026.map((cup) => ({
       slug: cup.slug,
       name: cup.name,
+      placement: cup.placement,
       team: cup.team.map((osuId) => profiles(osuId)),
     }));
   }

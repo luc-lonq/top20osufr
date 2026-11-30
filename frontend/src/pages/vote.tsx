@@ -14,7 +14,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { DotsSixVerticalIcon, XIcon } from '@phosphor-icons/react'
+import { DotsSixVerticalIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import {
   useInfiniteQuery,
   useMutation,
@@ -23,12 +23,7 @@ import {
 } from '@tanstack/react-query'
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useLoadMore } from '@/hooks/use-load-more'
 import { useSession } from '@/hooks/use-session'
 import {
@@ -40,7 +35,7 @@ import {
   type Player,
   type PointTier,
 } from '@/lib/api'
-import { formatDate, formatNumber } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 // Player ids placed in each tier, keyed by tier points.
@@ -91,7 +86,7 @@ export function VotePage() {
   const user = session.data
 
   if (session.isPending) {
-    return <Skeleton className="h-60 w-full" />
+    return <div className="skeleton h-60 w-full" />
   }
   if (!user) {
     return (
@@ -100,18 +95,21 @@ export function VotePage() {
         <p className="text-ink-2">
           Connecte-toi avec ton compte osu! pour voter.
         </p>
-        <Button asChild size="lg">
-          <a href={LOGIN_URL}>Connexion osu!</a>
-        </Button>
+        <a className="btn btn-primary btn-lg" href={LOGIN_URL}>
+          Connexion osu!
+        </a>
       </section>
     )
   }
   if (!user.canVote) {
     return (
-      <Alert variant="destructive" className="max-w-lg">
-        <AlertTitle>Tu ne peux pas voter</AlertTitle>
-        <AlertDescription>{user.voteBlockers.join(' ')}</AlertDescription>
-      </Alert>
+      <div
+        role="alert"
+        className="alert alert-error alert-soft flex max-w-lg flex-col items-start gap-1"
+      >
+        <p className="font-bold">Tu ne peux pas voter</p>
+        <div>{user.voteBlockers.join(' ')}</div>
+      </div>
     )
   }
   return <BallotForm />
@@ -136,7 +134,7 @@ function BallotForm() {
 
   const error = tiers.error ?? ballot.error ?? placed.error
   if (error) {
-    return <p className="text-destructive">{error.message}</p>
+    return <p className="text-error">{error.message}</p>
   }
   if (
     !tiers.data ||
@@ -144,7 +142,7 @@ function BallotForm() {
     opened === undefined ||
     (placedIds.length > 0 && !placed.data)
   ) {
-    return <Skeleton className="h-96 w-full" />
+    return <div className="skeleton h-96 w-full" />
   }
   return (
     <BallotEditor
@@ -295,7 +293,7 @@ function BallotEditor({
     return !tier || placements[points].length >= tier.slots
   }
 
-  // Tap / click on a pool player: highest tier with a free slot.
+  // Click on a list player: highest tier with a free slot.
   function addToFirstFreeTier(playerId: number) {
     const tier = tiers.find((t) => !isFull(t.points))
     if (!tier) {
@@ -431,27 +429,32 @@ function BallotEditor({
                 {available} disponibles
               </span>
             </div>
-            <Input
-              className="bg-paper"
+            <input
+              className="input w-full bg-paper"
               aria-label="Rechercher un joueur"
               placeholder="Rechercher…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
+            <p className="flex items-center gap-1.5 text-sm text-ink-2">
+              <PlusIcon className="size-4 shrink-0 text-primary" />
+              Clique sur un joueur pour le placer à la première place libre, ou
+              glisse-le sur une place.
+            </p>
             <ul className="max-h-[40svh] space-y-1.5 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
               {pool.map((player) => (
                 <li key={player.id}>
                   <DraggablePlayer player={player} from={POOL_ID}>
                     <PlayerChip
                       player={player}
-                      onClick={() => addToFirstFreeTier(player.id)}
+                      onAdd={() => addToFirstFreeTier(player.id)}
                     />
                   </DraggablePlayer>
                 </li>
               ))}
               {(poolPages.isPending || poolPages.isFetchingNextPage) && (
                 <li>
-                  <Skeleton className="h-10 w-full" />
+                  <div className="skeleton h-10 w-full" />
                 </li>
               )}
               {poolPages.data && pool.length === 0 && (
@@ -460,9 +463,8 @@ function BallotEditor({
               <li ref={sentinel} className="h-px" aria-hidden />
             </ul>
             <p className="text-sm text-ink-2">
-              Astuce : un clic place le joueur à la première place libre. Glisse
-              un joueur ici pour le retirer. Sur téléphone, reste appuyé sur un
-              joueur pour le déplacer.
+              Sur téléphone, reste appuyé sur un joueur pour le glisser. Glisse
+              un joueur placé ici pour le retirer.
             </p>
           </DropZone>
         </div>
@@ -528,12 +530,10 @@ function SaveStatus({
   if (failed && unsaved) {
     return (
       <div className="flex items-center gap-3">
-        <p className="text-sm font-bold text-destructive">
-          Vote non enregistré
-        </p>
-        <Button size="sm" variant="outline" onClick={onRetry}>
+        <p className="text-sm font-bold text-error">Vote non enregistré</p>
+        <button className="btn btn-outline btn-sm" onClick={onRetry}>
           Réessayer
-        </Button>
+        </button>
       </div>
     )
   }
@@ -564,7 +564,7 @@ function TierZone({
   return (
     <DropZone
       id={tierDropId(tier.points)}
-      className="space-y-2 border-t border-rule-2 bg-paper-2 p-2.5"
+      className="space-y-2 rounded-box bg-paper-2 p-2.5"
       activeClassName={
         full ? 'bg-paper-3' : 'bg-paper-3 outline-2 outline-signal'
       }
@@ -588,7 +588,7 @@ function TierZone({
         {Array.from({ length: tier.slots - players.length }, (_, i) => (
           <div
             key={i}
-            className="flex h-10 items-center gap-2 px-1.5 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
+            className="flex h-10 items-center gap-2 rounded-field px-1.5 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
           >
             <PlaceNumber place={firstPlace + players.length + i} />
             Dépose un joueur
@@ -662,7 +662,7 @@ function DraggablePlayer({
       {...listeners}
       className={cn(
         // No iOS callout menu on the long press that starts a drag.
-        '[-webkit-touch-callout:none]',
+        '[-webkit-touch-callout:none] rounded-field',
         isDragging && 'opacity-30',
         drop.isOver && 'outline-2 outline-offset-1 outline-signal',
       )}
@@ -676,7 +676,7 @@ function PlayerChip({
   player,
   place,
   lifted,
-  onClick,
+  onAdd,
   onRemove,
 }: {
   player: Player
@@ -684,17 +684,19 @@ function PlayerChip({
   place?: number
   // Rendered in the drag overlay, under the pointer.
   lifted?: boolean
-  onClick?: () => void
+  // List players: a click puts them at the first free place.
+  onAdd?: () => void
   onRemove?: () => void
 }) {
   return (
     <div
-      onClick={onClick}
+      onClick={onAdd}
+      title={onAdd ? 'Placer à la première place libre' : undefined}
       className={cn(
-        'flex h-10 cursor-grab items-center gap-2 border border-rule-2 bg-paper px-1.5 transition-colors select-none',
+        'flex h-10 cursor-grab items-center gap-2 rounded-field border border-rule-2 bg-paper px-1.5 transition-colors select-none',
         lifted &&
           'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
-        onClick && 'hover:bg-paper-3',
+        onAdd && 'group cursor-pointer hover:border-primary hover:bg-paper-3',
       )}
     >
       {place !== undefined && <PlaceNumber place={place} />}
@@ -704,24 +706,33 @@ function PlayerChip({
         avatarUrl={player.avatarUrl}
         className="size-7 shrink-0"
       />
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="truncate text-sm font-bold">{player.username}</p>
-        <p className="flex items-center gap-1.5 truncate text-xs text-ink-3">
-          <CountryFlag countryCode={player.countryCode} />
-          {formatNumber(player.pp)}pp
-        </p>
-      </div>
+      <p className="min-w-0 flex-1 truncate text-sm font-bold">
+        {player.username}
+      </p>
+      {onAdd && (
+        <button
+          className="btn btn-square btn-sm btn-soft btn-primary group-hover:btn-active"
+          aria-label={`Placer ${player.username} à la première place libre`}
+          // Keep the click from starting a drag; the chip's click places it.
+          onPointerDown={(event) => event.stopPropagation()}
+          tabIndex={-1}
+        >
+          <PlusIcon weight="bold" />
+        </button>
+      )}
       {onRemove && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <button
+          className="btn btn-ghost btn-square btn-sm"
           aria-label={`Retirer ${player.username}`}
           // Keep the click from starting a drag.
           onPointerDown={(event) => event.stopPropagation()}
-          onClick={onRemove}
+          onClick={(event) => {
+            event.stopPropagation()
+            onRemove()
+          }}
         >
           <XIcon />
-        </Button>
+        </button>
       )}
     </div>
   )

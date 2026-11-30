@@ -30,7 +30,7 @@ export interface PlayerDto {
   // French tournaments of the vote year the player took part in.
   tournaments: PlayerTournament[];
   // World cups of the vote year where the player was in the French team.
-  worldCups: Pick<WorldCup, 'slug' | 'name'>[];
+  worldCups: Pick<WorldCup, 'slug' | 'name' | 'placement'>[];
 }
 
 // A badge with who won it (teammates share a badge).

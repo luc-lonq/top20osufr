@@ -35,7 +35,7 @@ export function ScoreList({
   }
 
   return (
-    <ol className="ruled border-b border-b-rule text-base">
+    <ol className="space-y-2 text-base">
       {scores.map((score, index) => (
         <ScoreRow
           key={score.id}
@@ -56,21 +56,21 @@ function ScoreRow({
 }) {
   const rank = RANKS[score.rank] ?? { label: score.rank, className: '' }
   return (
-    <li className="relative isolate overflow-hidden">
-      {/* The map's banner behind the row, fading out to the right. */}
+    <li className="relative isolate overflow-hidden rounded-box bg-paper-2">
+      {/* The map's banner behind the whole row. */}
       {score.beatmap.backgroundUrl && (
         <img
           src={score.beatmap.backgroundUrl}
           alt=""
           loading="lazy"
-          className="absolute inset-0 -z-10 size-full object-cover opacity-35 [mask-image:linear-gradient(to_right,black_0%,black_20%,transparent_75%)]"
+          className="absolute inset-0 -z-10 size-full object-cover opacity-35"
         />
       )}
 
       {/* Phones: map and pp side by side, the hit counts as one line. */}
       <div
         className={cn(
-          'grid items-start gap-x-3 px-2 py-3 md:items-center md:gap-x-6 md:gap-y-3 md:px-3 md:py-4',
+          'grid items-start gap-x-3 px-2 py-3 md:items-center md:gap-x-6 md:px-4 md:py-2.5',
           position === undefined
             ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_7rem]'
             : 'grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[2.25rem_minmax(0,1fr)_auto_7rem]',
@@ -86,7 +86,7 @@ function ScoreRow({
           {'player' in score && (
             <Link
               to={`/players/${score.player.id}`}
-              className="mb-1 flex w-fit max-w-full items-center gap-2 text-sm font-bold underline-offset-4 hover:underline md:mb-1.5"
+              className="mb-0.5 flex w-fit max-w-full items-center gap-2 text-sm font-bold underline-offset-4 hover:underline"
             >
               <PlayerAvatar
                 username={score.player.username}
@@ -97,16 +97,22 @@ function ScoreRow({
               {score.player.username}
             </Link>
           )}
-          <a
-            href={`https://osu.ppy.sh/b/${score.beatmap.id}`}
-            target="_blank"
-            rel="noreferrer"
-            className="block truncate font-bold underline-offset-4 hover:underline"
-          >
-            {score.beatmap.title}
-          </a>
-          <p className="truncate text-sm text-ink-2">{score.beatmap.artist}</p>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-xs text-ink-2 md:gap-x-3 md:text-sm">
+          {/* Title and artist on one line, to keep the row thin. */}
+          <p className="truncate">
+            <a
+              href={`https://osu.ppy.sh/b/${score.beatmap.id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="font-bold underline-offset-4 hover:underline"
+            >
+              {score.beatmap.title}
+            </a>
+            <span className="text-sm text-ink-2">
+              {' '}
+              · {score.beatmap.artist}
+            </span>
+          </p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2 md:gap-x-3 md:text-sm">
             <span className="max-w-full truncate">
               [{score.beatmap.version}]
             </span>

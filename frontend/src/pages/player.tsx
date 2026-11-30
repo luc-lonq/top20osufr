@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { BadgeList } from '@/components/badges'
 import { TournamentList } from '@/components/tournament-list'
@@ -6,10 +6,7 @@ import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { ScoreList } from '@/components/score-list'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { api } from '@/lib/api'
+import { api, type PlayerScores as Scores } from '@/lib/api'
 import { ppGain, rankGain } from '@/lib/evolution'
 import { formatNumber, formatPlace, formatRank } from '@/lib/format'
 
@@ -25,10 +22,10 @@ export function PlayerPage() {
   })
 
   if (player.isPending) {
-    return <Skeleton className="h-40 w-full" />
+    return <div className="skeleton h-40 w-full" />
   }
   if (player.error) {
-    return <p className="text-destructive">{player.error.message}</p>
+    return <p className="text-error">{player.error.message}</p>
   }
   const p = player.data
 
@@ -78,12 +75,13 @@ export function PlayerPage() {
       </div>
 
       {!p.votable && (
-        <Alert variant="destructive">
-          <AlertTitle>Ce joueur ne peut pas recevoir de vote</AlertTitle>
-          <AlertDescription>
-            {p.ineligibilityReasons.join(', ')}
-          </AlertDescription>
-        </Alert>
+        <div
+          role="alert"
+          className="alert alert-error alert-soft flex flex-col items-start gap-1"
+        >
+          <p className="font-bold">Ce joueur ne peut pas recevoir de vote</p>
+          <div>{p.ineligibilityReasons.join(', ')}</div>
+        </div>
       )}
 
       <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
@@ -176,16 +174,7 @@ export function PlayerPage() {
         <h2 id="tournaments-title" className="text-2xl">
           Tournois 2026
         </h2>
-        {p.worldCups.length > 0 && (
-          <ul className="space-y-1">
-            {p.worldCups.map((cup) => (
-              <li key={cup.slug} className="font-medium">
-                Équipe de France, {cup.name}
-              </li>
-            ))}
-          </ul>
-        )}
-        <TournamentList tournaments={p.tournaments} />
+        <TournamentList tournaments={p.tournaments} worldCups={p.worldCups} />
         {p.badges.length > 0 && (
           <div className="space-y-3 pt-4">
             <h3 className="text-lg">Badges obtenus en 2026</h3>
@@ -194,36 +183,57 @@ export function PlayerPage() {
         )}
       </section>
 
-      <Tabs defaultValue="pinned" className="gap-0">
-        <TabsList className="max-w-full justify-start gap-1 overflow-x-auto bg-paper-2 p-1">
-          <TabsTrigger value="pinned" className="h-9 px-4 text-sm">
-            Plays épinglées ({scores.data?.pinned.length ?? '…'})
-          </TabsTrigger>
-          <TabsTrigger value="best" className="h-9 px-4 text-sm">
-            Top pp 2026 ({scores.data?.best.length ?? '…'})
-          </TabsTrigger>
-        </TabsList>
-        {scores.isPending && <Skeleton className="mt-6 h-60 w-full" />}
-        {scores.error && (
-          <p className="mt-6 text-destructive">{scores.error.message}</p>
-        )}
-        {scores.data && (
-          <>
-            <TabsContent value="pinned" className="mt-6">
-              <ScoreList
-                scores={scores.data.pinned}
-                emptyLabel="Aucune play épinglée réalisée en 2026."
-              />
-            </TabsContent>
-            <TabsContent value="best" className="mt-6">
-              <ScoreList
-                scores={scores.data.best}
-                emptyLabel="Aucune top play réalisée en 2026."
-              />
-            </TabsContent>
-          </>
-        )}
-      </Tabs>
+      {/* daisyUI radio tabs: each tab's panel follows its input. */}
+      <div role="tablist" className="tabs tabs-border">
+        <input
+          type="radio"
+          name="score-tabs"
+          role="tab"
+          className="tab"
+          aria-label={`Plays épinglées (${scores.data?.pinned.length ?? '…'})`}
+          defaultChecked
+        />
+        <div role="tabpanel" className="tab-content pt-6">
+          <PlayerScores
+            scores={scores}
+            pick="pinned"
+            emptyLabel="Aucune play épinglée réalisée en 2026."
+          />
+        </div>
+        <input
+          type="radio"
+          name="score-tabs"
+          role="tab"
+          className="tab"
+          aria-label={`Top pp 2026 (${scores.data?.best.length ?? '…'})`}
+        />
+        <div role="tabpanel" className="tab-content pt-6">
+          <PlayerScores
+            scores={scores}
+            pick="best"
+            emptyLabel="Aucune top play réalisée en 2026."
+          />
+        </div>
+      </div>
     </div>
   )
+}
+
+// One tab of plays: loading, the error, or the list.
+function PlayerScores({
+  scores,
+  pick,
+  emptyLabel,
+}: {
+  scores: UseQueryResult<Scores>
+  pick: keyof Scores
+  emptyLabel: string
+}) {
+  if (scores.error) {
+    return <p className="text-error">{scores.error.message}</p>
+  }
+  if (!scores.data) {
+    return <div className="skeleton h-60 w-full" />
+  }
+  return <ScoreList scores={scores.data[pick]} emptyLabel={emptyLabel} />
 }

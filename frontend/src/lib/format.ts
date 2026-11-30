@@ -32,8 +32,12 @@ export function formatDate(iso: string): string {
   })
 }
 
-
 // "1er", "2e", "20e".
 export function formatPlace(place: number): string {
   return place === 1 ? '1er' : `${place}e`
+}
+
+// A final place, shared when it is a range: "1er", "13e-16e".
+export function formatPlacement([from, to]: [number, number]): string {
+  return from === to ? formatPlace(from) : `${from}e-${to}e`
 }

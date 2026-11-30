@@ -30,9 +30,7 @@ function BadgeLink({
 // The full list, for the player page: image, tournament, date.
 export function BadgeList({ badges }: { badges: PlayerBadge[] }) {
   if (badges.length === 0) {
-    return (
-      <p className="text-ink-3">Aucun badge de tournoi obtenu en 2026.</p>
-    )
+    return <p className="text-ink-3">Aucun badge de tournoi obtenu en 2026.</p>
   }
   return (
     <ul className="ruled border-b border-b-rule">

@@ -2,17 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   api,
   type AdminBadge,
@@ -20,7 +9,7 @@ import {
   type TournamentStanding,
   type WorldCup,
 } from '@/lib/api'
-import { formatPlace } from '@/lib/format'
+import { formatPlacement } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const WORLD_CUPS_TAB = 'equipes-de-france'
@@ -52,8 +41,8 @@ export function TournamentsPage() {
         <h1 className="text-page">Tournois 2026</h1>
       </div>
 
-      {error && <p className="text-destructive">{error.message}</p>}
-      {isPending && <Skeleton className="h-96 w-full" />}
+      {error && <p className="text-error">{error.message}</p>}
+      {isPending && <div className="skeleton h-96 w-full" />}
       {tournaments && tournaments.length > 0 && (
         <TournamentView
           tournaments={tournaments}
@@ -91,35 +80,24 @@ function TournamentView({
   return (
     <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Select value={selected} onValueChange={onSelect}>
-          <SelectTrigger
-            aria-label="Choisir un tournoi"
-            className="h-11! w-full bg-paper-2 px-4 text-base font-medium sm:w-auto sm:min-w-96"
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectGroup>
-              <SelectLabel>Tournois</SelectLabel>
-              {tournaments.map((t) => (
-                <SelectItem
-                  key={t.slug}
-                  value={t.slug}
-                  className="py-2 text-sm"
-                >
-                  {t.name}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-            <SelectSeparator />
-            <SelectItem value={WORLD_CUPS_TAB} className="py-2 text-sm">
-              Équipes de France
-            </SelectItem>
-            <SelectItem value={BADGES_TAB} className="py-2 text-sm">
-              Badges
-            </SelectItem>
-          </SelectContent>
-        </Select>
+        <select
+          aria-label="Choisir un tournoi"
+          value={selected}
+          onChange={(event) => onSelect(event.target.value)}
+          className="select h-11 w-full text-base font-medium sm:w-auto sm:min-w-96"
+        >
+          <optgroup label="Tournois">
+            {tournaments.map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Autres">
+            <option value={WORLD_CUPS_TAB}>Équipes de France</option>
+            <option value={BADGES_TAB}>Badges</option>
+          </optgroup>
+        </select>
         {tournament && (
           <a
             href={tournament.url}
@@ -137,17 +115,15 @@ function TournamentView({
         (worldCups ? (
           <NationalTeams cups={worldCups} />
         ) : (
-          <Skeleton className="h-72 w-full" />
+          <div className="skeleton h-72 w-full" />
         ))}
       {selected === BADGES_TAB && (
         <>
-          {badges.error && (
-            <p className="text-destructive">{badges.error.message}</p>
-          )}
+          {badges.error && <p className="text-error">{badges.error.message}</p>}
           {badges.data ? (
             <BadgeWinners wins={badges.data} />
           ) : (
-            !badges.error && <Skeleton className="h-72 w-full" />
+            !badges.error && <div className="skeleton h-72 w-full" />
           )}
         </>
       )}
@@ -161,7 +137,13 @@ function NationalTeams({ cups }: { cups: WorldCup[] }) {
     <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
       {cups.map((cup) => (
         <section key={cup.slug} className="space-y-3">
-          <h2 className="max-w-none text-xl">{cup.name}</h2>
+          <div>
+            <h2 className="max-w-none text-xl">{cup.name}</h2>
+            <p className="mt-0.5 text-sm text-ink-2">
+              <span className="sr-only">Place de la France : </span>
+              {formatPlacement(cup.placement)}
+            </p>
+          </div>
           <ul className="border-t border-rule-2">
             {cup.team.map((player) => (
               <li
@@ -271,8 +253,7 @@ function placementLabel(placement: TournamentStanding['placement']): string {
   if (!placement) {
     return 'Qualifs'
   }
-  const [from, to] = placement
-  return from === to ? formatPlace(from) : `${from}e-${to}e`
+  return formatPlacement(placement)
 }
 
 // The podium side by side, then everyone else in columns.
@@ -293,7 +274,7 @@ function Standings({
         {podium.map((result) => (
           <li
             key={result.osuId}
-            className="flex items-center gap-3 border-t border-rule-2 bg-paper-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3"
+            className="flex items-center gap-3 rounded-box bg-paper-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3"
           >
             <span className="w-11 shrink-0 font-display text-2xl leading-none sm:w-auto sm:text-3xl">
               {placementLabel(result.placement)}

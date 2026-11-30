@@ -1,22 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useSession } from '@/hooks/use-session'
 import { api, LOGIN_URL, type PointTier } from '@/lib/api'
 
 const WHO_CAN_VOTE = [
   'Avoir au moins 20 000 de playcount total.',
   'Être d’un pays francophone : France, Belgique, Suisse, Luxembourg, Canada et les autres pays ayant le français pour langue officielle.',
-  'Être le plus objectif possible, ce n\'est pas un concours de popularité. Les votes "troll" pourront ne pas être comptés.'
+  'Être le plus objectif possible, ce n\'est pas un concours de popularité. Les votes "troll" pourront ne pas être comptés.',
 ]
 
 const WHO_CAN_BE_VOTED = [
   'Au moins 5 000 de playcount cumulé sur l’année.',
   'Être top 10k global le 1er janvier 2027 à 00h00',
   'Ne pas être restricted actuellement, ni l’avoir été 6 mois ou plus cette année pour cheat.',
-  'Il est possible de voter pour un joueur d\'Outre-Mer',
+  "Il est possible de voter pour un joueur d'Outre-Mer",
 ]
 
 export function HomePage() {
@@ -28,8 +26,8 @@ export function HomePage() {
           <p className="max-w-[60ch] text-ink-2">
             Bienvenue sur le site du vote des 20 meilleurs joueurs français de
             l'année 2026. Avant de voter, tu peux regarder les stats des
-            candidats, leur progression depuis le 1er janvier, leurs
-            meilleures plays et leurs résultats en tournoi.
+            candidats, leur progression depuis le 1er janvier, leurs meilleures
+            plays et leurs résultats en tournoi.
           </p>
           <VoteAction />
         </section>
@@ -37,8 +35,9 @@ export function HomePage() {
         <section className="space-y-4">
           <h2 className="text-xl">Le bulletin</h2>
           <p className="max-w-[60ch] text-ink-2">
-            Répartis 20 joueurs dans chaque catégorie de point, toutes les catégories doivent être remplies.
-            Ton bulletin peut être modifié avant la date limite du vote.
+            Répartis 20 joueurs dans chaque catégorie de point, toutes les
+            catégories doivent être remplies. Ton bulletin peut être modifié
+            avant la date limite du vote.
           </p>
           <PointsTable />
         </section>
@@ -69,14 +68,14 @@ function VoteAction() {
   )
 
   if (isPending) {
-    return <Skeleton className="h-10 w-48" />
+    return <div className="skeleton h-10 w-48" />
   }
   if (!user) {
     return (
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-        <Button asChild>
-          <a href={LOGIN_URL}>Connexion osu! pour voter</a>
-        </Button>
+        <a className="btn btn-primary" href={LOGIN_URL}>
+          Connexion osu! pour voter
+        </a>
         {secondary}
       </div>
     )
@@ -96,9 +95,9 @@ function VoteAction() {
   }
   return (
     <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-      <Button asChild>
-        <Link to="/vote">Voter</Link>
-      </Button>
+      <Link className="btn btn-primary" to="/vote">
+        Voter
+      </Link>
       {secondary}
     </div>
   )
@@ -122,11 +121,10 @@ function PointsTable() {
     staleTime: Infinity,
   })
   if (isPending || !tiers) {
-    return <Skeleton className="h-28 w-full max-w-md" />
+    return <div className="skeleton h-28 w-full max-w-md" />
   }
   const rows = tiers.map((tier: PointTier, index) => {
-    const first =
-      1 + tiers.slice(0, index).reduce((sum, t) => sum + t.slots, 0)
+    const first = 1 + tiers.slice(0, index).reduce((sum, t) => sum + t.slots, 0)
     return { places: placesLabel(first, tier.slots), points: tier.points }
   })
   return (
@@ -163,7 +161,11 @@ function RuleList({ rules }: { rules: string[] }) {
 
 // Last year's result, beside this year's vote.
 function PreviousTop() {
-  const { data: entries, isPending, error } = useQuery({
+  const {
+    data: entries,
+    isPending,
+    error,
+  } = useQuery({
     queryKey: ['previous-top'],
     queryFn: api.previousTop,
     staleTime: Infinity,
@@ -179,7 +181,7 @@ function PreviousTop() {
           Impossible de charger le top 2025.
         </p>
       )}
-      {isPending && <Skeleton className="mt-4 h-96 w-full" />}
+      {isPending && <div className="skeleton mt-4 h-96 w-full" />}
       {entries && (
         <ol className="mt-4 border-t border-rule-2">
           {entries.map((entry) => (

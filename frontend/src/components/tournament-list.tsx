@@ -1,8 +1,11 @@
 import { Link } from 'react-router'
-import type { PlayerTournament } from '@/lib/api'
-import { formatPlace } from '@/lib/format'
+import type { Player, PlayerTournament } from '@/lib/api'
+import { formatPlace, formatPlacement } from '@/lib/format'
 
-// "1er", "5e à 6e", or out in the qualifiers.
+// Matches the tournaments page's choice for the national teams.
+const WORLD_CUPS_SLUG = 'equipes-de-france'
+
+// "1er", "5e-6e", or out in the qualifiers.
 function placementLabel(placement: PlayerTournament['placement']): string {
   if (!placement) {
     return 'Éliminé en qualifications'
@@ -13,13 +16,16 @@ function placementLabel(placement: PlayerTournament['placement']): string {
     : `${formatPlace(from)}-${formatPlace(to)}`
 }
 
-// A player's French tournaments of the year, one row each.
+// A player's national team selections, then French tournaments of the
+// year, one row each.
 export function TournamentList({
   tournaments,
+  worldCups = [],
 }: {
   tournaments: PlayerTournament[]
+  worldCups?: Player['worldCups']
 }) {
-  if (tournaments.length === 0) {
+  if (tournaments.length === 0 && worldCups.length === 0) {
     return (
       <p className="text-ink-3">
         Aucun tournoi français enregistré pour ce joueur.
@@ -28,6 +34,25 @@ export function TournamentList({
   }
   return (
     <ul className="ruled border-b border-b-rule">
+      {worldCups.map((cup) => (
+        <li
+          key={cup.slug}
+          className="grid gap-x-6 gap-y-1 py-3 sm:grid-cols-[minmax(0,1fr)_auto]"
+        >
+          <div className="min-w-0">
+            <Link
+              to={`/tournaments?t=${WORLD_CUPS_SLUG}`}
+              className="font-medium underline-offset-4 hover:underline"
+            >
+              {cup.name}
+            </Link>
+            <p className="text-sm text-ink-2">Équipe de France</p>
+          </div>
+          <p className="text-lg font-medium sm:text-right">
+            {formatPlacement(cup.placement)}
+          </p>
+        </li>
+      ))}
       {tournaments.map((tournament) => {
         const podium =
           tournament.placement !== null && tournament.placement[0] <= 3
@@ -51,9 +76,6 @@ export function TournamentList({
                 }
               >
                 {placementLabel(tournament.placement)}
-                <span className="ml-1.5 text-sm font-normal text-ink-3">
-                  sur {tournament.participants}
-                </span>
               </p>
               {tournament.seed !== null && (
                 <p className="text-sm text-ink-2">

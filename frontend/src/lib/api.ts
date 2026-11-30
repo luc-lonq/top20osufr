@@ -41,7 +41,7 @@ export interface Player {
   // French tournaments of 2026 the player took part in.
   tournaments: PlayerTournament[]
   // World cups of 2026 where the player was in the French team.
-  worldCups: { slug: string; name: string }[]
+  worldCups: Pick<WorldCup, 'slug' | 'name' | 'placement'>[]
 }
 
 export interface PlayerTournament {
@@ -91,6 +91,8 @@ export interface TournamentStanding {
 export interface WorldCup {
   slug: string
   name: string
+  // France's final place [from, to].
+  placement: [number, number]
   team: Omit<TournamentStanding, 'placement' | 'seed'>[]
 }
 
