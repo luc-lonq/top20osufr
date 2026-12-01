@@ -205,7 +205,7 @@ export function PlayerPage() {
           <PlayerScores
             scores={scores}
             pick="pinned"
-            emptyLabel="Aucune play épinglée réalisée en 2026."
+            emptyLabel="Aucun play épinglé réalisé en 2026"
           />
         </div>
         <input
@@ -219,7 +219,7 @@ export function PlayerPage() {
           <PlayerScores
             scores={scores}
             pick="best"
-            emptyLabel="Aucune top play réalisée en 2026."
+            emptyLabel="Aucun top play réalisée en 2026."
           />
         </div>
       </div>

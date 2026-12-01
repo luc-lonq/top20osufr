@@ -28,7 +28,7 @@ export function TournamentList({
   if (tournaments.length === 0 && worldCups.length === 0) {
     return (
       <p className="text-ink-3">
-        Aucun tournoi français enregistré pour ce joueur.
+        Aucun tournoi
       </p>
     )
   }
