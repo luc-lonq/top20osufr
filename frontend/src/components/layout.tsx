@@ -135,16 +135,6 @@ export function Layout() {
       >
         <Outlet />
       </main>
-      <footer
-        className={cn('border-t border-rule-2', fullScreen && 'lg:hidden')}
-      >
-        <div className="mx-auto max-w-6xl space-y-1 px-4 py-5 text-sm text-ink-3 sm:px-6">
-          <p>
-            Vote communautaire du top 20 des joueurs osu! français, saison 2026.
-          </p>
-          {sync.label && <p>{sync.label}</p>}
-        </div>
-      </footer>
     </div>
   )
 }

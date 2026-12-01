@@ -489,10 +489,6 @@ function VoteSwitch() {
             <span className="text-error">fermé</span>
           )}
         </p>
-        <p className="text-sm text-ink-2">
-          Fermé, personne ne peut envoyer ni modifier de bulletin. Les bulletins
-          déjà envoyés sont gardés.
-        </p>
       </div>
       <label className="flex items-center gap-3 text-sm font-medium">
         <input
@@ -542,11 +538,11 @@ function FreezeSwitch() {
     <div className="well flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
       <div className="space-y-1">
         <p className="font-bold">
-          Données osu!{' '}
+          Data{' '}
           {status === undefined ? (
             '…'
           ) : status.frozen ? (
-            <span className="text-error">figées</span>
+            <span className="text-error">freeze</span>
           ) : (
             <span className="text-success">mises à jour</span>
           )}
@@ -556,7 +552,7 @@ function FreezeSwitch() {
             ? 'Dernière synchro en cours…'
             : status?.frozenAt
               ? `Figées le ${formatDateTime(status.frozenAt)}.`
-              : 'Synchro toutes les 6 h. Figer fait une dernière synchro, puis plus aucune mise à jour, et ouvre le vote.'}
+              : ''}
         </p>
       </div>
       <label className="flex items-center gap-3 text-sm font-medium">
@@ -611,15 +607,13 @@ function ScheduleAdmin() {
   return (
     <div className="well grid gap-x-8 gap-y-6 p-5 lg:grid-cols-2">
       <DateSetting
-        label="Gel des données osu!"
-        help="Dernière synchro à cette date, puis plus aucune mise à jour. Ouvre aussi le vote."
+        label="Freeze de la data + Ouverture du vote"
         saved={sync.status?.freezeAt}
         pending={freeze.isPending}
         onSave={(date) => freeze.mutate(date)}
       />
       <DateSetting
-        label="Fermeture du vote"
-        help="Le vote se ferme tout seul à cette date."
+        label="Clôture du vote"
         saved={vote.data?.closeAt}
         pending={close.isPending}
         onSave={(date) => close.mutate(date)}
@@ -631,13 +625,11 @@ function ScheduleAdmin() {
 // One planned date: picked, then saved or cleared.
 function DateSetting({
   label,
-  help,
   saved,
   pending,
   onSave,
 }: {
   label: string
-  help: string
   // undefined while loading, null when no date is planned.
   saved: string | null | undefined
   pending: boolean
@@ -660,7 +652,6 @@ function DateSetting({
       }}
     >
       <p className="text-sm font-bold">{label}</p>
-      <p className="text-sm text-ink-2">{help}</p>
       <div className="flex flex-wrap items-center gap-2">
         <DateTimePicker
           value={shown}
