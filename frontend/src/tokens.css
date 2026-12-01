@@ -88,6 +88,24 @@
 }
 @media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
 @media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }
+/* The colour tokens point at daisyUI's theme variables; declared again on
+   every themed element so a data-theme="dark" block inside the light theme
+   (the banners) gets the dark colours. */
+[data-theme] {
+  --color-paper: var(--color-base-100);
+  --color-paper-2: var(--color-base-200);
+  --color-paper-3: var(--color-base-300);
+  --color-ink: var(--color-base-content);
+  --color-ink-2: color-mix(in oklab, var(--color-base-content) 82%, transparent);
+  --color-ink-3: color-mix(in oklab, var(--color-base-content) 62%, transparent);
+  --color-rule: color-mix(in oklab, var(--color-base-content) 10%, transparent);
+  --color-rule-2: color-mix(in oklab, var(--color-base-content) 22%, transparent);
+  --color-signal: var(--color-primary);
+  --color-signal-hover: color-mix(in oklab, var(--color-primary) 88%, black);
+  --color-signal-text: var(--color-error);
+  --color-signal-ink: var(--color-primary-content);
+  --color-focus: var(--color-primary);
+}
 [data-theme="dark"] {
   color-scheme: dark;
   --color-shadow: oklch(6% 0.04 264 / 0.7);

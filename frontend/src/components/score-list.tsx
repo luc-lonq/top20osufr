@@ -56,7 +56,12 @@ function ScoreRow({
 }) {
   const rank = RANKS[score.rank] ?? { label: score.rank, className: '' }
   return (
-    <li className="relative isolate overflow-hidden rounded-box bg-paper-2">
+    // Always dark, so the banner behind it is darkened, not washed out on
+    // the light theme.
+    <li
+      data-theme="dark"
+      className="relative isolate overflow-hidden rounded-box bg-paper-2 text-ink"
+    >
       {/* The map's banner behind the whole row. */}
       {score.beatmap.backgroundUrl && (
         <img

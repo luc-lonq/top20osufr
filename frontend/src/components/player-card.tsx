@@ -56,7 +56,15 @@ export function PlayerCard({
         !player.votable && 'text-ink-3',
       )}
     >
-      <div className="relative isolate flex items-start gap-3 overflow-hidden px-4 py-4 sm:min-h-32 sm:px-5 sm:py-5">
+      {/* Always dark, so the banner behind it is darkened, not washed out
+          on the light theme. */}
+      <div
+        data-theme="dark"
+        className={cn(
+          'relative isolate flex items-start gap-3 overflow-hidden bg-paper-2 px-4 py-4 text-ink sm:min-h-32 sm:px-5 sm:py-5',
+          !player.votable && 'text-ink-3',
+        )}
+      >
         {/* The player's osu! banner, fading out towards the stats. */}
         {player.coverUrl && (
           <img
