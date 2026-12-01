@@ -47,6 +47,7 @@ import { StarRating } from './star-rating.entity';
 import { SyncState } from './sync-state.entity';
 
 const RANKING_PAGE_SIZE = 50;
+
 const TOP_SCORES_LIMIT = 200;
 // How often every player's stats and plays are re-fetched from osu!.
 const SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -137,16 +138,32 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     if (query.ids) {
       where.id = In(query.ids);
     }
+    // By id too, so pages don't overlap between equal pp.
+    const order = { pp: 'DESC', id: 'ASC' } as const;
     const [players, total] = await this.playersRepository.findAndCount({
       where,
-      // By id too, so pages don't overlap between equal pp.
-      order: { pp: 'DESC', id: 'ASC' },
+      order,
       skip: query.offset,
       take: query.limit,
     });
+    // Filtered by name or ids: the places come from the whole list.
+    let places: Map<number, number> | undefined;
+    if (query.search || query.ids) {
+      const ranked = await this.playersRepository.find({
+        select: { id: true },
+        where: query.votableOnly ? { eligible: true, isRestricted: false } : {},
+        order,
+      });
+      places = new Map(ranked.map((player, i) => [player.id, i + 1]));
+    }
     const hidden = await this.hiddenBadges();
     return {
-      items: players.map((player) => this.toDto(player, hidden)),
+      items: players.map((player, index) => ({
+        ...this.toDto(player, hidden),
+        position: places
+          ? (places.get(player.id) ?? 0)
+          : query.offset + index + 1,
+      })),
       total,
     };
   }

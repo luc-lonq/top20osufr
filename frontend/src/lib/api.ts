@@ -10,6 +10,8 @@ export interface SessionUser {
 }
 
 export interface Player {
+  // Place in the pp list, from the list endpoint: kept in a search.
+  position?: number
   id: number
   username: string
   countryCode: string

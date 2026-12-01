@@ -4,6 +4,9 @@ import type { WorldCup } from '../../tournaments/world-cups-2026';
 import type { PlayerBadge } from '../player.entity';
 
 export interface PlayerDto {
+  // Place in the pp list (with the same eligible-only filter), given by
+  // the list endpoint: a search keeps the ranking's numbers.
+  position?: number;
   id: number;
   username: string;
   countryCode: string;
