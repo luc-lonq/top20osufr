@@ -11,7 +11,6 @@ import { useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { useSession } from '@/hooks/use-session'
-import { useSyncStatus } from '@/hooks/use-sync-status'
 import { api, LOGIN_URL } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +18,6 @@ export function Layout() {
   const { data: user } = useSession()
   const queryClient = useQueryClient()
   const { resolvedTheme, setTheme } = useTheme()
-  const sync = useSyncStatus()
   // The vote page is a full-screen tool on desktop: no page scroll.
   const fullScreen = useLocation().pathname === '/vote'
 
