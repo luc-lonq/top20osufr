@@ -10,6 +10,15 @@ export interface SubmitBallotDto {
 // Whether ballots can be sent right now.
 export interface VoteStatusDto {
   open: boolean;
+  // When the vote closes by itself; null: never.
+  closeAt: Date | null;
+}
+
+// Admin: opens or closes the vote, or sets when it closes (ISO date, null
+// for never).
+export interface UpdateVoteStatusDto {
+  open?: boolean;
+  closeAt?: string | null;
 }
 
 export interface BallotDto {

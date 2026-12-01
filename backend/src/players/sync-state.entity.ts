@@ -10,7 +10,15 @@ export class SyncState {
   @Column({ type: 'timestamptz', nullable: true })
   lastSyncAt: Date | null;
 
-  // Set by the final sync at DATA_FREEZE_AT: no sync runs after it.
+  // When the data freezes, once an admin has set it (freezeAtSet), else
+  // DATA_FREEZE_AT. null with freezeAtSet: no freeze planned.
+  @Column({ type: 'timestamptz', nullable: true })
+  freezeAt: Date | null;
+
+  @Column({ default: false })
+  freezeAtSet: boolean;
+
+  // Set by the final sync at the freeze: no sync runs after it.
   @Column({ type: 'timestamptz', nullable: true })
   frozenAt: Date | null;
 

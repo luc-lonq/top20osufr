@@ -1,7 +1,8 @@
 export const VOTE_YEAR = 2026;
 
 // The vote opens on 1 January 2027, 00:00 in France (UTC+1). The osu! data
-// gets a final sync at that moment, then stays frozen.
+// gets a final sync at that moment, then stays frozen. The default only:
+// the admins can move the date, or freeze right away.
 export const DATA_FREEZE_AT = new Date('2027-01-01T00:00:00+01:00');
 
 // Points per tier and how many players can be placed in each tier.

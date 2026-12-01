@@ -41,6 +41,8 @@ describe('VotesService', () => {
   };
   // The vote settings row, absent until an admin sets it.
   let settings: VoteSettings | null;
+  // When the osu! data froze, if it did.
+  let frozenSince: Date | null;
   const settingsRepository = {
     findOneBy: () => Promise.resolve(settings),
     save: (row: VoteSettings) => {
@@ -51,6 +53,7 @@ describe('VotesService', () => {
 
   beforeEach(async () => {
     settings = null;
+    frozenSince = null;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VotesService,
@@ -62,6 +65,7 @@ describe('VotesService', () => {
         {
           provide: PlayersService,
           useValue: {
+            frozenSince: () => frozenSince,
             getVotablePlayerIds: () =>
               Promise.resolve(
                 new Set(Array.from({ length: 30 }, (_, i) => 100 + i)),
@@ -117,14 +121,48 @@ describe('VotesService', () => {
   });
 
   it('is open until an admin closes it, then refuses ballots', async () => {
-    expect(await service.getStatus()).toEqual({ open: true });
-    await service.setOpen(false);
-    expect(await service.getStatus()).toEqual({ open: false });
+    expect(await service.getStatus()).toEqual({ open: true, closeAt: null });
+    await service.updateStatus({ open: false });
+    expect(await service.getStatus()).toMatchObject({ open: false });
     await expect(service.submitBallot(voter, fullBallot)).rejects.toThrow(
       ForbiddenException,
     );
-    await service.setOpen(true);
+    await service.updateStatus({ open: true });
     await expect(service.submitBallot(voter, fullBallot)).resolves.toBeTruthy();
+  });
+
+  it('closes by itself at the close date', async () => {
+    const closeAt = new Date(Date.now() + 60_000);
+    await service.updateStatus({ closeAt });
+    expect(await service.getStatus()).toEqual({ open: true, closeAt });
+    jest.spyOn(Date, 'now').mockReturnValue(closeAt.getTime());
+    expect((await service.getStatus()).open).toBe(false);
+    await expect(service.submitBallot(voter, fullBallot)).rejects.toThrow(
+      ForbiddenException,
+    );
+    // Reopened by an admin: the past date is dropped.
+    expect(await service.updateStatus({ open: true })).toEqual({
+      open: true,
+      closeAt: null,
+    });
+    jest.restoreAllMocks();
+  });
+
+  it('stays closed when only a close date is set', async () => {
+    await service.updateStatus({ open: false });
+    const closeAt = new Date(Date.now() + 60_000);
+    expect(await service.updateStatus({ closeAt })).toEqual({
+      open: false,
+      closeAt,
+    });
+  });
+
+  it('opens once when the data freezes, then an admin can close it', async () => {
+    await service.updateStatus({ open: false });
+    frozenSince = new Date();
+    expect((await service.getStatus()).open).toBe(true);
+    await service.updateStatus({ open: false });
+    expect((await service.getStatus()).open).toBe(false);
   });
 
   it('deletes every ballot', async () => {

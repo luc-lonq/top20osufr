@@ -16,6 +16,8 @@ export function formatAccuracy(accuracy: number): string {
 
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('fr-FR', {
+    // French time, like the dates the admins set.
+    timeZone: 'Europe/Paris',
     day: 'numeric',
     month: 'long',
     year: 'numeric',

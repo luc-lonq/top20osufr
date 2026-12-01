@@ -9,6 +9,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import type {
   PlayerScoresDto,
   PreviousTopEntryDto,
   SyncStatusDto,
+  UpdateFreezeDto,
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { PlayersService } from './players.service';
@@ -57,6 +59,26 @@ export class PlayersController {
   @Get('sync-status')
   getSyncStatus(): Promise<SyncStatusDto> {
     return this.playersService.getSyncStatus();
+  }
+
+  // Admin: freeze now or unfreeze, or move the freeze date.
+  @Put('freeze')
+  @UseGuards(AdminGuard)
+  updateFreeze(@Body() body: UpdateFreezeDto): Promise<SyncStatusDto> {
+    const update: { frozen?: boolean; freezeAt?: Date | null } = {};
+    if (typeof body?.frozen === 'boolean') {
+      update.frozen = body.frozen;
+    }
+    if (body?.freezeAt === null) {
+      update.freezeAt = null;
+    } else if (typeof body?.freezeAt === 'string') {
+      const date = new Date(body.freezeAt);
+      if (Number.isNaN(date.getTime())) {
+        throw new BadRequestException('freezeAt must be an ISO date');
+      }
+      update.freezeAt = date;
+    }
+    return this.playersService.updateFreeze(update);
   }
 
   // Declared before ':id' so the path is not read as an id.

@@ -107,12 +107,20 @@ export interface Tournament {
   results: TournamentStanding[]
 }
 
+// Whether ballots can be sent, and when the vote closes by itself (null:
+// never).
+export interface VoteStatus {
+  open: boolean
+  closeAt: string | null
+}
+
 // When the osu! data was last synced, and its freeze for the vote.
 export interface SyncStatus {
   lastSyncAt: string | null
-  freezeAt: string
+  // null: no freeze planned.
+  freezeAt: string | null
   frozenAt: string | null
-  // True from freezeAt on: no more updates.
+  // True from freezeAt on: no more updates (the final sync may still run).
   frozen: boolean
 }
 
@@ -287,6 +295,9 @@ export const api = {
   topScores: (offset: number) =>
     request<Page<TopScore>>(`/scores?offset=${offset}&limit=50`),
   syncStatus: () => request<SyncStatus>('/players/sync-status'),
+  // Admin: freeze now or unfreeze, or move the freeze date (null: none).
+  updateFreeze: (update: { frozen?: boolean; freezeAt?: string | null }) =>
+    send<SyncStatus>('PUT', '/players/freeze', update),
   tournaments: () => request<Tournament[]>('/tournaments'),
   worldCups: () => request<WorldCup[]>('/tournaments/world-cups'),
   previousTop: () => request<PreviousTopEntry[]>('/players/previous-top'),
@@ -303,9 +314,10 @@ export const api = {
 
   tiers: () => request<PointTier[]>('/votes/tiers'),
   // Whether ballots can be sent; an admin opens and closes it.
-  voteStatus: () => request<{ open: boolean }>('/votes/status'),
-  setVoteOpen: (open: boolean) =>
-    send<{ open: boolean }>('PUT', '/votes/status', { open }),
+  voteStatus: () => request<VoteStatus>('/votes/status'),
+  // Admin: opens or closes the vote, or sets when it closes (null: never).
+  updateVoteStatus: (update: { open?: boolean; closeAt?: string | null }) =>
+    send<VoteStatus>('PUT', '/votes/status', update),
   clearBallots: () => send<{ deleted: number }>('DELETE', '/votes/ballots'),
   myBallot: () => request<Ballot | null>('/votes/me'),
   submitBallot: (entries: BallotEntry[]) =>

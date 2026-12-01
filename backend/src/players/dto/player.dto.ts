@@ -104,11 +104,19 @@ export interface PlayerScoresDto {
 
 export interface SyncStatusDto {
   lastSyncAt: Date | null;
-  // When the data freezes for the vote, and when it actually did.
-  freezeAt: Date;
+  // When the data freezes for the vote (null: not planned), and when it
+  // actually did.
+  freezeAt: Date | null;
   frozenAt: Date | null;
   // True from freezeAt on: no more updates (the final sync may still run).
   frozen: boolean;
+}
+
+// Admin: freeze now or unfreeze (frozen), or plan the freeze (freezeAt,
+// ISO date, null for none).
+export interface UpdateFreezeDto {
+  frozen?: boolean;
+  freezeAt?: string | null;
 }
 
 export interface AddPlayerDto {

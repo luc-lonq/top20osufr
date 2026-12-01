@@ -75,6 +75,10 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   private syncTimer?: NodeJS.Timeout;
   // The full sync in progress, if any.
   private syncing?: Promise<void>;
+  // The freeze settings, kept from the last read of the sync state so
+  // isFrozen() needs no query.
+  private freezeAt: Date | null = DATA_FREEZE_AT;
+  private frozenAt: Date | null = null;
   // Whether this start already looked for missing tournament profiles.
   private profilesChecked = false;
   // Per-player plays fetches in progress, shared by concurrent callers.
@@ -190,19 +194,78 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     clearInterval(this.syncTimer);
   }
 
-  // True from DATA_FREEZE_AT: the osu! data no longer changes.
+  // True once frozen, or from the freeze date on (the final sync may still
+  // be running): the osu! data no longer changes.
   isFrozen(): boolean {
-    return Date.now() >= DATA_FREEZE_AT.getTime();
+    return (
+      this.frozenAt !== null ||
+      (this.freezeAt !== null && Date.now() >= this.freezeAt.getTime())
+    );
+  }
+
+  // When the current freeze started (its date, or when it was done), or
+  // null when not frozen. The vote opens at it.
+  frozenSince(): Date | null {
+    return this.isFrozen() ? (this.freezeAt ?? this.frozenAt) : null;
   }
 
   async getSyncStatus(): Promise<SyncStatusDto> {
     const state = await this.loadSyncState();
     return {
       lastSyncAt: state.lastSyncAt,
-      freezeAt: DATA_FREEZE_AT,
+      freezeAt: this.freezeAt,
       frozenAt: state.frozenAt,
       frozen: this.isFrozen(),
     };
+  }
+
+  // Admin: freezes now (the final sync runs in the background), unfreezes,
+  // or moves the freeze date. A date in the future unfreezes too.
+  async updateFreeze(update: {
+    frozen?: boolean;
+    freezeAt?: Date | null;
+  }): Promise<SyncStatusDto> {
+    const state = await this.loadSyncState();
+    const now = new Date();
+    if (update.freezeAt !== undefined) {
+      state.freezeAt = update.freezeAt;
+      state.freezeAtSet = true;
+      if (update.freezeAt === null || update.freezeAt > now) {
+        state.frozenAt = null;
+      }
+    }
+    if (update.frozen === true && !this.isFrozenState(state, now)) {
+      state.freezeAt = now;
+      state.freezeAtSet = true;
+    } else if (update.frozen === false) {
+      state.frozenAt = null;
+      // A past date would freeze again at the next tick.
+      if (state.freezeAt && state.freezeAt <= now) {
+        state.freezeAt = null;
+      }
+      state.freezeAtSet = true;
+    }
+    await this.syncStateRepository.save(state);
+    this.remember(state);
+    if (this.isFrozen() && !state.frozenAt) {
+      // The final sync; if another sync runs, the next tick does it.
+      this.freeze().catch((error: unknown) =>
+        this.logger.error(`Freeze failed: ${String(error)}`),
+      );
+    }
+    return this.getSyncStatus();
+  }
+
+  private isFrozenState(state: SyncState, now: Date): boolean {
+    return (
+      state.frozenAt !== null ||
+      (state.freezeAt !== null && now >= state.freezeAt)
+    );
+  }
+
+  private remember(state: SyncState): void {
+    this.freezeAt = state.freezeAt;
+    this.frozenAt = state.frozenAt;
   }
 
   async tick(): Promise<void> {
@@ -243,7 +306,9 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     if (this.isFrozen()) {
       return Promise.resolve();
     }
-    return this.runExclusive(() => this.runSync());
+    return this.runExclusive(async () => {
+      await this.runSync();
+    });
   }
 
   // The final sync at the freeze, then the snapshot for next year.
@@ -254,8 +319,14 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
         return;
       }
       this.logger.log('Freezing the osu! data for the vote: final sync');
-      await this.runSync();
+      if (!(await this.runSync())) {
+        // Rate limited: not frozen yet, the next tick runs the final sync
+        // again (nothing else syncs meanwhile).
+        this.logger.warn('Final sync incomplete, retrying at the next tick');
+        return;
+      }
       const frozenAt = new Date();
+      this.frozenAt = frozenAt;
       const players = await this.playersRepository.find();
       const snapshotPath = this.snapshotService.exportPlayers(
         players,
@@ -278,14 +349,21 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async loadSyncState(): Promise<SyncState> {
-    return (
-      (await this.syncStateRepository.findOneBy({ id: SYNC_STATE_ID })) ?? {
-        id: SYNC_STATE_ID,
-        lastSyncAt: null,
-        frozenAt: null,
-        snapshotPath: null,
-      }
-    );
+    const state = (await this.syncStateRepository.findOneBy({
+      id: SYNC_STATE_ID,
+    })) ?? {
+      id: SYNC_STATE_ID,
+      lastSyncAt: null,
+      freezeAt: null,
+      freezeAtSet: false,
+      frozenAt: null,
+      snapshotPath: null,
+    };
+    if (!state.freezeAtSet) {
+      state.freezeAt = DATA_FREEZE_AT;
+    }
+    this.remember(state);
+    return state;
   }
 
   private assertNotFrozen(): void {
@@ -450,14 +528,15 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
     );
   }
 
-  private async runSync(): Promise<void> {
+  // False when osu! rate limited it: not done, to run again.
+  private async runSync(): Promise<boolean> {
     const players = await this.playersRepository.find();
     if (players.length === 0) {
-      return;
+      return true;
     }
     if (!(await this.syncPlayers(players, true))) {
       // Not stamped: the next tick tries again once osu! lets us.
-      return;
+      return false;
     }
     try {
       await this.tournamentsService.syncProfiles();
@@ -470,6 +549,7 @@ export class PlayersService implements OnApplicationBootstrap, OnModuleDestroy {
       ...(await this.loadSyncState()),
       lastSyncAt: new Date(),
     });
+    return true;
   }
 
   // Fetches the plays of players that have none stored yet.

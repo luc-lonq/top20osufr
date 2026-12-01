@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -20,6 +21,7 @@ import type {
   BallotDto,
   ResultsDto,
   SubmitBallotDto,
+  UpdateVoteStatusDto,
   VoteStatusDto,
 } from './dto/vote.dto';
 import { VotesService } from './votes.service';
@@ -40,8 +42,21 @@ export class VotesController {
 
   @Put('status')
   @UseGuards(AdminGuard)
-  setStatus(@Body() body: { open: boolean }): Promise<VoteStatusDto> {
-    return this.votesService.setOpen(body?.open === true);
+  setStatus(@Body() body: UpdateVoteStatusDto): Promise<VoteStatusDto> {
+    const update: { open?: boolean; closeAt?: Date | null } = {};
+    if (typeof body?.open === 'boolean') {
+      update.open = body.open;
+    }
+    if (body?.closeAt === null) {
+      update.closeAt = null;
+    } else if (typeof body?.closeAt === 'string') {
+      const date = new Date(body.closeAt);
+      if (Number.isNaN(date.getTime())) {
+        throw new BadRequestException('closeAt must be an ISO date');
+      }
+      update.closeAt = date;
+    }
+    return this.votesService.updateStatus(update);
   }
 
   @Delete('ballots')

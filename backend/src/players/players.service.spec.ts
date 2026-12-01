@@ -2,7 +2,12 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { LegacyService } from '../legacy/legacy.service';
-import { OsuApiService, OsuScore, OsuUser } from '../osu-api/osu-api.service';
+import {
+  OsuApiService,
+  OsuScore,
+  OsuUser,
+  OsuRateLimitedError,
+} from '../osu-api/osu-api.service';
 import { HiddenBadge } from './hidden-badge.entity';
 import { PlayerScores } from './player-scores.entity';
 import { Player } from './player.entity';
@@ -421,6 +426,62 @@ describe('PlayersService', () => {
       expect(osuApi.getUser).toHaveBeenCalledTimes(1);
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
       expect((await service.getSyncStatus()).frozenAt).toBeInstanceOf(Date);
+    });
+
+    it('retries the final sync when osu! rate limits it', async () => {
+      osuApi.getUser.mockResolvedValue(osuUser(6_000));
+      await service.addPlayer('1');
+
+      freezeTime();
+      osuApi.getUser.mockRejectedValueOnce(
+        new OsuRateLimitedError(new Date(Date.now() + 60_000)),
+      );
+      await service.tick();
+      // Frozen (nothing else syncs), but not done: no snapshot yet.
+      expect(service.isFrozen()).toBe(true);
+      expect(syncState?.frozenAt ?? null).toBeNull();
+      expect(snapshotService.exportPlayers).not.toHaveBeenCalled();
+
+      await service.tick();
+      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+      expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
+    });
+
+    it('freezes right away from the admin switch, and unfreezes', async () => {
+      osuApi.getUser.mockResolvedValue(osuUser(6_000));
+      await service.addPlayer('1');
+      osuApi.getUser.mockClear();
+
+      const status = await service.updateFreeze({ frozen: true });
+      expect(status.frozen).toBe(true);
+      await expect(service.addPlayer('1')).rejects.toThrow(ConflictException);
+      // The final sync, in the background.
+      await new Promise((resolve) => setImmediate(resolve));
+      await service.tick();
+      expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
+      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+
+      const unfrozen = await service.updateFreeze({ frozen: false });
+      expect(unfrozen).toMatchObject({
+        frozen: false,
+        frozenAt: null,
+        freezeAt: null,
+      });
+      await service.tick();
+      expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
+      await expect(service.addPlayer('1')).resolves.toBeDefined();
+    });
+
+    it('freezes at the date an admin sets', async () => {
+      const at = new Date(Date.now() + 60_000);
+      expect(await service.updateFreeze({ freezeAt: at })).toMatchObject({
+        freezeAt: at,
+        frozen: false,
+      });
+      jest.spyOn(Date, 'now').mockReturnValue(at.getTime());
+      expect((await service.getSyncStatus()).frozen).toBe(true);
+      await service.tick();
+      expect(syncState?.frozenAt).toBeInstanceOf(Date);
     });
   });
 });

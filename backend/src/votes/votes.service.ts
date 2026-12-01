@@ -33,18 +33,65 @@ export class VotesService {
     private readonly playersService: PlayersService,
   ) {}
 
-  // Open until an admin closes it.
+  // Open until an admin closes it or closeAt passes. Opens once when the
+  // osu! data freezes.
   async getStatus(): Promise<VoteStatusDto> {
-    const settings = await this.settingsRepository.findOneBy({
-      id: VOTE_SETTINGS_ID,
-    });
-    return { open: settings?.open ?? true };
+    const settings = await this.loadSettings();
+    const freezeAt = this.playersService.frozenSince();
+    if (
+      freezeAt &&
+      settings.openedForFreezeAt?.getTime() !== freezeAt.getTime()
+    ) {
+      this.applyOpen(settings, true);
+      settings.openedForFreezeAt = freezeAt;
+      await this.settingsRepository.save(settings);
+    }
+    return this.toStatus(settings);
   }
 
-  // Admin: opens or closes the vote.
-  async setOpen(open: boolean): Promise<VoteStatusDto> {
-    await this.settingsRepository.save({ id: VOTE_SETTINGS_ID, open });
-    return { open };
+  // Admin: opens or closes the vote, or sets when it closes.
+  async updateStatus(update: {
+    open?: boolean;
+    closeAt?: Date | null;
+  }): Promise<VoteStatusDto> {
+    // Applies a freeze first, so it does not reopen the vote right after.
+    await this.getStatus();
+    const settings = await this.loadSettings();
+    if (update.closeAt !== undefined) {
+      // Only sets when it closes: the vote opens at the data freeze or from
+      // the switch, never from this date.
+      settings.closeAt = update.closeAt;
+    }
+    if (update.open !== undefined) {
+      this.applyOpen(settings, update.open);
+    }
+    await this.settingsRepository.save(settings);
+    return this.toStatus(settings);
+  }
+
+  // Opening drops a close date already past, else it would stay closed.
+  private applyOpen(settings: VoteSettings, open: boolean): void {
+    settings.open = open;
+    if (open && settings.closeAt && settings.closeAt.getTime() <= Date.now()) {
+      settings.closeAt = null;
+    }
+  }
+
+  private toStatus(settings: VoteSettings): VoteStatusDto {
+    const closedByDate =
+      settings.closeAt !== null && Date.now() >= settings.closeAt.getTime();
+    return { open: settings.open && !closedByDate, closeAt: settings.closeAt };
+  }
+
+  private async loadSettings(): Promise<VoteSettings> {
+    return (
+      (await this.settingsRepository.findOneBy({ id: VOTE_SETTINGS_ID })) ?? {
+        id: VOTE_SETTINGS_ID,
+        open: true,
+        closeAt: null,
+        openedForFreezeAt: null,
+      }
+    );
   }
 
   // Admin: deletes every ballot (their entries go with them).

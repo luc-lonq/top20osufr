@@ -25,6 +25,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { useLoadMore } from '@/hooks/use-load-more'
+import { useRefetchAt } from '@/hooks/use-refetch-at'
 import { useSession } from '@/hooks/use-session'
 import {
   api,
@@ -88,6 +89,8 @@ export function VotePage() {
     queryKey: ['vote-status'],
     queryFn: api.voteStatus,
   })
+  // Locks the ballot as soon as the vote closes at its date.
+  useRefetchAt(status.data?.closeAt, ['vote-status'])
 
   if (session.isPending || status.isPending) {
     return <div className="skeleton h-60 w-full" />
