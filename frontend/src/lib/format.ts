@@ -46,12 +46,13 @@ export function formatPlacement([from, to]: [number, number]): string {
 
 const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' })
 
-// Where a player outside mainland France plays from, in French ("La
-// Réunion", "Guadeloupe", "Belgique"...); null for France.
+// Where a player outside mainland France plays from, in French
+// ("Réunion", "Guadeloupe", "Belgique"...); null for France.
 export function territoryName(countryCode: string): string | null {
   const code = countryCode.toUpperCase()
   if (code === 'FR') {
     return null
   }
-  return regionNames.of(code) ?? code
+  // Without the article: "(Réunion)", not "(La Réunion)".
+  return (regionNames.of(code) ?? code).replace(/^(La |Le |Les |L’|L')/, '')
 }

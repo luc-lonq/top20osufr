@@ -2,7 +2,6 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { BadgeList } from '@/components/badges'
 import { TournamentList } from '@/components/tournament-list'
-import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { ScoreList } from '@/components/score-list'
@@ -33,6 +32,7 @@ export function PlayerPage() {
     return <p className="text-error">{player.error.message}</p>
   }
   const p = player.data
+  const territory = territoryName(p.countryCode)
 
   // Today against January 1st 2026.
   const evolution = [
@@ -44,7 +44,17 @@ export function PlayerPage() {
     },
     {
       label: 'Rang pays',
-      now: formatRank(p.countryRank),
+      // The rank is in osu!'s country: outside France, say which one.
+      now: (
+        <>
+          {formatRank(p.countryRank)}
+          {territory && (
+            <span className="ml-1.5 text-base font-normal text-ink-2">
+              ({territory})
+            </span>
+          )}
+        </>
+      ),
       before: p.previous ? formatRank(p.previous.countryRank) : null,
       delta: <Delta value={rankGain(p.countryRank, p.previous?.countryRank)} />,
     },
@@ -55,8 +65,6 @@ export function PlayerPage() {
       delta: <Delta value={ppGain(p)} suffix="pp" />,
     },
   ]
-
-  const territory = territoryName(p.countryCode)
 
   return (
     <div className="space-y-14">
@@ -69,12 +77,6 @@ export function PlayerPage() {
           />
           <div className="min-w-0 space-y-3">
             <h1 className="text-page">{p.username}</h1>
-            {/* Outside mainland France: where from (overseas, Belgium...). */}
-            {territory && (
-              <p className="flex items-center gap-2 text-ink-2">
-                <CountryFlag countryCode={p.countryCode} />({territory})
-              </p>
-            )}
             <a
               href={`https://osu.ppy.sh/users/${p.id}`}
               target="_blank"

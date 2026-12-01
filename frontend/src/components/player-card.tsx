@@ -26,7 +26,17 @@ export function PlayerCard({
   const rows = [
     {
       label: 'Rang pays',
-      value: formatRank(player.countryRank),
+      // The rank is in osu!'s country: outside France, say which one.
+      value: (
+        <>
+          {formatRank(player.countryRank)}
+          {territoryName(player.countryCode) && (
+            <span className="ml-1 text-xs font-normal text-ink-2">
+              ({territoryName(player.countryCode)})
+            </span>
+          )}
+        </>
+      ),
       delta: (
         <Delta
           value={rankGain(player.countryRank, player.previous?.countryRank)}
@@ -101,9 +111,6 @@ export function PlayerCard({
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
             <CountryFlag countryCode={player.countryCode} />
             {player.countryCode}
-            {territoryName(player.countryCode) && (
-              <span>({territoryName(player.countryCode)})</span>
-            )}
           </p>
           {player.previousTopRank !== null && (
             <p className="mt-0.5 text-sm text-ink-2">
