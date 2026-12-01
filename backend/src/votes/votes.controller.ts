@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -19,6 +20,7 @@ import type {
   BallotDto,
   ResultsDto,
   SubmitBallotDto,
+  VoteStatusDto,
 } from './dto/vote.dto';
 import { VotesService } from './votes.service';
 
@@ -29,6 +31,23 @@ export class VotesController {
   @Get('tiers')
   getTiers(): typeof POINT_TIERS {
     return POINT_TIERS;
+  }
+
+  @Get('status')
+  getStatus(): Promise<VoteStatusDto> {
+    return this.votesService.getStatus();
+  }
+
+  @Put('status')
+  @UseGuards(AdminGuard)
+  setStatus(@Body() body: { open: boolean }): Promise<VoteStatusDto> {
+    return this.votesService.setOpen(body?.open === true);
+  }
+
+  @Delete('ballots')
+  @UseGuards(AdminGuard)
+  clearBallots(): Promise<{ deleted: number }> {
+    return this.votesService.clearBallots();
   }
 
   @Get('me')

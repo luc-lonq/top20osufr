@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
@@ -38,6 +38,7 @@ export function AdminPage() {
   return (
     <div className="space-y-8">
       <h1 className="text-page">Admin</h1>
+      <VoteSwitch />
       {/* daisyUI radio tabs: each tab's panel follows its input. */}
       <div role="tablist" className="tabs tabs-border">
         <input
@@ -444,6 +445,108 @@ function ResultCard({
   )
 }
 
+// Opens or closes the vote, at any time.
+function VoteSwitch() {
+  const queryClient = useQueryClient()
+  const status = useQuery({
+    queryKey: ['vote-status'],
+    queryFn: api.voteStatus,
+  })
+  const setOpen = useMutation({
+    mutationFn: api.setVoteOpen,
+    onSuccess: (next) => {
+      queryClient.setQueryData(['vote-status'], next)
+      toast.success(next.open ? 'Vote ouvert.' : 'Vote fermé.')
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  const open = status.data?.open
+  return (
+    <div className="well flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
+      <div className="space-y-1">
+        <p className="font-bold">
+          Vote{' '}
+          {open === undefined ? (
+            '…'
+          ) : open ? (
+            <span className="text-success">ouvert</span>
+          ) : (
+            <span className="text-error">fermé</span>
+          )}
+        </p>
+        <p className="text-sm text-ink-2">
+          Fermé, personne ne peut envoyer ni modifier de bulletin. Les bulletins
+          déjà envoyés sont gardés.
+        </p>
+      </div>
+      <label className="flex items-center gap-3 text-sm font-medium">
+        <input
+          type="checkbox"
+          role="switch"
+          className="toggle toggle-success"
+          checked={open ?? false}
+          disabled={open === undefined || setOpen.isPending}
+          onChange={(event) => setOpen.mutate(event.target.checked)}
+        />
+        {open ? 'Fermer le vote' : 'Ouvrir le vote'}
+      </label>
+    </div>
+  )
+}
+
+// Deletes every ballot, after a confirmation.
+function ClearBallots({ total }: { total: number }) {
+  const queryClient = useQueryClient()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const clear = useMutation({
+    mutationFn: api.clearBallots,
+    onSuccess: ({ deleted }) => {
+      dialog.current?.close()
+      queryClient.invalidateQueries({ queryKey: ['ballots'] })
+      queryClient.invalidateQueries({ queryKey: ['results'] })
+      toast.success(`${deleted} bulletin(s) supprimé(s).`)
+    },
+    onError: (error) => toast.error(error.message),
+  })
+  return (
+    <>
+      <button
+        className="btn btn-error btn-outline btn-sm"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <TrashIcon />
+        Supprimer tous les bulletins
+      </button>
+      <dialog ref={dialog} className="modal" aria-labelledby="clear-title">
+        <div className="modal-box space-y-4">
+          <h2 id="clear-title" className="text-xl">
+            Supprimer les {total} bulletins ?
+          </h2>
+          <p className="text-ink-2">
+            Tous les votes seront définitivement effacés, ceux exclus compris.
+            C’est irréversible.
+          </p>
+          <div className="modal-action">
+            <form method="dialog">
+              <button className="btn btn-ghost">Annuler</button>
+            </form>
+            <button
+              className="btn btn-error"
+              disabled={clear.isPending}
+              onClick={() => clear.mutate()}
+            >
+              {clear.isPending ? 'Suppression…' : 'Tout supprimer'}
+            </button>
+          </div>
+        </div>
+        <form method="dialog" className="modal-backdrop">
+          <button aria-label="Annuler">Annuler</button>
+        </form>
+      </dialog>
+    </>
+  )
+}
+
 function BallotsAdmin() {
   const queryClient = useQueryClient()
   // Oldest first, 50 at a time as the list scrolls.
@@ -474,13 +577,20 @@ function BallotsAdmin() {
     return <p className="text-error">{ballots.error.message}</p>
   }
   const list = ballots.data.pages.flatMap((page) => page.items)
+  const total = ballots.data.pages[0]?.total ?? 0
 
   if (list.length === 0) {
     return <p className="py-8 text-ink-3">Aucun bulletin pour l’instant.</p>
   }
 
   return (
-    <div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink-2">
+          <span className="font-bold text-ink">{total}</span> bulletin(s)
+        </p>
+        <ClearBallots total={total} />
+      </div>
       <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((ballot) => (
           <li

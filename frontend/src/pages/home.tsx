@@ -26,18 +26,18 @@ export function HomePage() {
           <p className="max-w-[60ch] text-ink-2">
             Bienvenue sur le site du vote des 20 meilleurs joueurs français de
             l'année 2026. Avant de voter, tu peux regarder les stats des
-            candidats, leur progression depuis le 1er janvier, leurs meilleures
+            candidats, leur progression depuis le 1er janvier 2026, leurs meilleures
             plays et leurs résultats en tournoi.
           </p>
           <VoteAction />
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl">Le bulletin</h2>
+          <h2 className="text-xl">Le vote</h2>
           <p className="max-w-[60ch] text-ink-2">
-            Répartis 20 joueurs dans chaque catégorie de point, toutes les
-            catégories doivent être remplies. Ton bulletin peut être modifié
-            avant la date limite du vote.
+            A partir du 1 janvier 2027 à 00h00, répartis 20 joueurs dans chaque
+            catégorie de point, toutes les catégories doivent être remplies.
+            Ton vote peut être modifié à tout moment avant le dimanche 17 janvier 2027 à 23h59, où les votes seront cloturés.
           </p>
           <PointsTable />
         </section>

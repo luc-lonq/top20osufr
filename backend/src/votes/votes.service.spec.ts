@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { SessionUser } from '../auth/session-user';
 import { PlayersService } from '../players/players.service';
 import { Ballot } from './ballot.entity';
+import { VoteSettings } from './vote-settings.entity';
 import { BallotEntryDto } from './dto/vote.dto';
 import { VotesService } from './votes.service';
 
@@ -32,13 +33,32 @@ describe('VotesService', () => {
     save: jest.fn((ballot: Partial<Ballot>) =>
       Promise.resolve({ id: 1, ...ballot }),
     ),
+    createQueryBuilder: () => ({
+      delete: () => ({
+        from: () => ({ execute: () => Promise.resolve({ affected: 3 }) }),
+      }),
+    }),
+  };
+  // The vote settings row, absent until an admin sets it.
+  let settings: VoteSettings | null;
+  const settingsRepository = {
+    findOneBy: () => Promise.resolve(settings),
+    save: (row: VoteSettings) => {
+      settings = row;
+      return Promise.resolve(row);
+    },
   };
 
   beforeEach(async () => {
+    settings = null;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         VotesService,
         { provide: getRepositoryToken(Ballot), useValue: repository },
+        {
+          provide: getRepositoryToken(VoteSettings),
+          useValue: settingsRepository,
+        },
         {
           provide: PlayersService,
           useValue: {
@@ -94,5 +114,20 @@ describe('VotesService', () => {
         fullBallot,
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('is open until an admin closes it, then refuses ballots', async () => {
+    expect(await service.getStatus()).toEqual({ open: true });
+    await service.setOpen(false);
+    expect(await service.getStatus()).toEqual({ open: false });
+    await expect(service.submitBallot(voter, fullBallot)).rejects.toThrow(
+      ForbiddenException,
+    );
+    await service.setOpen(true);
+    await expect(service.submitBallot(voter, fullBallot)).resolves.toBeTruthy();
+  });
+
+  it('deletes every ballot', async () => {
+    expect(await service.clearBallots()).toEqual({ deleted: 3 });
   });
 });

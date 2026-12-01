@@ -17,15 +17,45 @@ import {
   BallotEntryDto,
   ResultDto,
   ResultsDto,
+  VoteStatusDto,
 } from './dto/vote.dto';
+import { VoteSettings } from './vote-settings.entity';
+
+const VOTE_SETTINGS_ID = 'main';
 
 @Injectable()
 export class VotesService {
   constructor(
     @InjectRepository(Ballot)
     private readonly ballotsRepository: Repository<Ballot>,
+    @InjectRepository(VoteSettings)
+    private readonly settingsRepository: Repository<VoteSettings>,
     private readonly playersService: PlayersService,
   ) {}
+
+  // Open until an admin closes it.
+  async getStatus(): Promise<VoteStatusDto> {
+    const settings = await this.settingsRepository.findOneBy({
+      id: VOTE_SETTINGS_ID,
+    });
+    return { open: settings?.open ?? true };
+  }
+
+  // Admin: opens or closes the vote.
+  async setOpen(open: boolean): Promise<VoteStatusDto> {
+    await this.settingsRepository.save({ id: VOTE_SETTINGS_ID, open });
+    return { open };
+  }
+
+  // Admin: deletes every ballot (their entries go with them).
+  async clearBallots(): Promise<{ deleted: number }> {
+    const result = await this.ballotsRepository
+      .createQueryBuilder()
+      .delete()
+      .from(Ballot)
+      .execute();
+    return { deleted: result.affected ?? 0 };
+  }
 
   async getBallot(voterId: number): Promise<BallotDto | null> {
     const ballot = await this.ballotsRepository.findOneBy({ voterId });
@@ -39,6 +69,9 @@ export class VotesService {
   ): Promise<BallotDto> {
     if (!voter.canVote) {
       throw new ForbiddenException(voter.voteBlockers.join(' '));
+    }
+    if (!(await this.getStatus()).open) {
+      throw new ForbiddenException('Le vote est fermé.');
     }
     await this.validateEntries(entries);
 

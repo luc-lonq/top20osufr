@@ -84,8 +84,12 @@ const collisionDetection: CollisionDetection = (args) => {
 export function VotePage() {
   const session = useSession()
   const user = session.data
+  const status = useQuery({
+    queryKey: ['vote-status'],
+    queryFn: api.voteStatus,
+  })
 
-  if (session.isPending) {
+  if (session.isPending || status.isPending) {
     return <div className="skeleton h-60 w-full" />
   }
   if (!user) {
@@ -112,10 +116,11 @@ export function VotePage() {
       </div>
     )
   }
-  return <BallotForm />
+  return <BallotForm closed={status.data?.open === false} />
 }
 
-function BallotForm() {
+// `closed`: the vote is not active, the ballot is shown read-only.
+function BallotForm({ closed }: { closed: boolean }) {
   const tiers = useQuery({ queryKey: ['tiers'], queryFn: api.tiers })
   const ballot = useQuery({ queryKey: ['my-ballot'], queryFn: api.myBallot })
   // The ballot as the page opened with it: the editor's own saves must not
@@ -149,6 +154,7 @@ function BallotForm() {
       tiers={tiers.data}
       placedPlayers={(placed.data?.items ?? []).filter((p) => p.votable)}
       existing={ballot.data}
+      closed={closed}
     />
   )
 }
@@ -167,11 +173,14 @@ function BallotEditor({
   tiers,
   placedPlayers,
   existing,
+  closed,
 }: {
   tiers: PointTier[]
   // The players of the saved ballot.
   placedPlayers: Player[]
   existing: Ballot | null
+  // The vote is not active: nothing can be placed, moved or saved.
+  closed: boolean
 }) {
   const queryClient = useQueryClient()
   const [placements, setPlacements] = useState<Placements>(() =>
@@ -265,7 +274,7 @@ function BallotEditor({
   const entriesKey = ballotKey(entries)
   const unsaved = entriesKey !== (existing ? ballotKey(existing.entries) : '')
   useEffect(() => {
-    if (missing > 0 || !unsaved) {
+    if (closed || missing > 0 || !unsaved) {
       return
     }
     const timer = setTimeout(() => submit.mutate(entries), SAVE_DELAY_MS)
@@ -403,6 +412,12 @@ function BallotEditor({
           )}
         </div>
 
+        {closed && (
+          <div role="alert" className="alert alert-error font-bold">
+            Votes non actifs
+          </div>
+        )}
+
         <div className="grid items-start gap-x-6 gap-y-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
           <div className="grid items-start gap-3 sm:grid-cols-2 lg:max-h-full lg:overflow-y-auto xl:grid-cols-3">
             {tiers.map((tier) => (
@@ -413,6 +428,7 @@ function BallotEditor({
                 players={placements[tier.points]
                   .map((id) => known.get(id))
                   .filter((p): p is Player => p !== undefined)}
+                locked={closed}
                 onRemove={(playerId) => move(playerId, POOL_ID)}
               />
             ))}
@@ -436,18 +452,27 @@ function BallotEditor({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
-            <p className="flex items-center gap-1.5 text-sm text-ink-2">
-              <PlusIcon className="size-4 shrink-0 text-primary" />
-              Clique sur un joueur pour le placer à la première place libre, ou
-              glisse-le sur une place.
-            </p>
+            {!closed && (
+              <p className="flex items-center gap-1.5 text-sm text-ink-2">
+                <PlusIcon className="size-4 shrink-0 text-primary" />
+                Clique sur un joueur pour le placer à la première place libre,
+                ou glisse-le sur une place.
+              </p>
+            )}
             <ul className="max-h-[40svh] space-y-1.5 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
               {pool.map((player) => (
                 <li key={player.id}>
-                  <DraggablePlayer player={player} from={POOL_ID}>
+                  <DraggablePlayer
+                    player={player}
+                    from={POOL_ID}
+                    disabled={closed}
+                  >
                     <PlayerChip
                       player={player}
-                      onAdd={() => addToFirstFreeTier(player.id)}
+                      locked={closed}
+                      onAdd={
+                        closed ? undefined : () => addToFirstFreeTier(player.id)
+                      }
                     />
                   </DraggablePlayer>
                 </li>
@@ -462,10 +487,6 @@ function BallotEditor({
               )}
               <li ref={sentinel} className="h-px" aria-hidden />
             </ul>
-            <p className="text-sm text-ink-2">
-              Sur téléphone, reste appuyé sur un joueur pour le glisser. Glisse
-              un joueur placé ici pour le retirer.
-            </p>
           </DropZone>
         </div>
 
@@ -477,20 +498,22 @@ function BallotEditor({
                 <span className="font-display text-xl">{entries.length}</span>/
                 {totalSlots} joueurs
               </span>
-              {missing > 0 && (
+              {!closed && missing > 0 && (
                 <span className="font-bold text-signal-text">
                   {missing} place{missing > 1 ? 's' : ''} à remplir
                 </span>
               )}
             </p>
-            <SaveStatus
-              missing={missing}
-              hasSaved={existing !== null}
-              unsaved={unsaved}
-              saving={submit.isPending}
-              failed={submit.isError && !submit.isPending}
-              onRetry={() => submit.mutate(entries)}
-            />
+            {!closed && (
+              <SaveStatus
+                missing={missing}
+                hasSaved={existing !== null}
+                unsaved={unsaved}
+                saving={submit.isPending}
+                failed={submit.isError && !submit.isPending}
+                onRetry={() => submit.mutate(entries)}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -552,12 +575,15 @@ function TierZone({
   tier,
   firstPlace,
   players,
+  locked,
   onRemove,
 }: {
   tier: PointTier
   // Place number of the tier's first slot.
   firstPlace: number
   players: Player[]
+  // The vote is not active: players stay where they are.
+  locked: boolean
   onRemove: (playerId: number) => void
 }) {
   const full = players.length >= tier.slots
@@ -577,11 +603,17 @@ function TierZone({
       </div>
       <div className="grid gap-3">
         {players.map((player, index) => (
-          <DraggablePlayer key={player.id} player={player} from={tier.points}>
+          <DraggablePlayer
+            key={player.id}
+            player={player}
+            from={tier.points}
+            disabled={locked}
+          >
             <PlayerChip
               player={player}
               place={firstPlace + index}
-              onRemove={() => onRemove(player.id)}
+              locked={locked}
+              onRemove={locked ? undefined : () => onRemove(player.id)}
             />
           </DraggablePlayer>
         ))}
@@ -591,7 +623,7 @@ function TierZone({
             className="flex h-10 items-center gap-2 rounded-field px-1.5 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
           >
             <PlaceNumber place={firstPlace + players.length + i} />
-            Dépose un joueur
+            {locked ? 'Place libre' : 'Dépose un joueur'}
           </div>
         ))}
       </div>
@@ -633,15 +665,19 @@ function DropZone({
 function DraggablePlayer({
   player,
   from,
+  disabled = false,
   children,
 }: {
   player: Player
   from: DragData['from']
+  // Neither dragged nor a drop target.
+  disabled?: boolean
   children: ReactNode
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `player:${player.id}`,
     data: { playerId: player.id, from } satisfies DragData,
+    disabled,
   })
   // A placed player is also a drop target, to swap or replace it.
   const drop = useDroppable({
@@ -650,7 +686,7 @@ function DraggablePlayer({
       from === POOL_ID
         ? undefined
         : ({ playerId: player.id, points: from } satisfies PlacedData),
-    disabled: from === POOL_ID,
+    disabled: disabled || from === POOL_ID,
   })
   return (
     <div
@@ -676,6 +712,7 @@ function PlayerChip({
   player,
   place,
   lifted,
+  locked,
   onAdd,
   onRemove,
 }: {
@@ -684,6 +721,8 @@ function PlayerChip({
   place?: number
   // Rendered in the drag overlay, under the pointer.
   lifted?: boolean
+  // The vote is not active: shown, not movable.
+  locked?: boolean
   // List players: a click puts them at the first free place.
   onAdd?: () => void
   onRemove?: () => void
@@ -693,14 +732,15 @@ function PlayerChip({
       onClick={onAdd}
       title={onAdd ? 'Placer à la première place libre' : undefined}
       className={cn(
-        'flex h-10 cursor-grab items-center gap-2 rounded-field border border-rule-2 bg-paper px-1.5 transition-colors select-none',
+        'flex h-10 items-center gap-2 rounded-field border border-rule-2 bg-paper px-1.5 transition-colors select-none',
+        !locked && 'cursor-grab',
         lifted &&
           'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
         onAdd && 'group cursor-pointer hover:border-primary hover:bg-paper-3',
       )}
     >
       {place !== undefined && <PlaceNumber place={place} />}
-      <DotsSixVerticalIcon className="shrink-0 text-ink-3" />
+      {!locked && <DotsSixVerticalIcon className="shrink-0 text-ink-3" />}
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}

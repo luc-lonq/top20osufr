@@ -302,6 +302,11 @@ export const api = {
   deletePlayer: (id: number) => send<void>('DELETE', `/players/${id}`),
 
   tiers: () => request<PointTier[]>('/votes/tiers'),
+  // Whether ballots can be sent; an admin opens and closes it.
+  voteStatus: () => request<{ open: boolean }>('/votes/status'),
+  setVoteOpen: (open: boolean) =>
+    send<{ open: boolean }>('PUT', '/votes/status', { open }),
+  clearBallots: () => send<{ deleted: number }>('DELETE', '/votes/ballots'),
   myBallot: () => request<Ballot | null>('/votes/me'),
   submitBallot: (entries: BallotEntry[]) =>
     send<Ballot>('PUT', '/votes/me', { entries }),

@@ -7,6 +7,11 @@ export interface SubmitBallotDto {
   entries: BallotEntryDto[];
 }
 
+// Whether ballots can be sent right now.
+export interface VoteStatusDto {
+  open: boolean;
+}
+
 export interface BallotDto {
   id: number;
   voterId: number;
