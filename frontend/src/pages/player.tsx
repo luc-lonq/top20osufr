@@ -198,7 +198,7 @@ export function PlayerPage() {
           name="score-tabs"
           role="tab"
           className="tab"
-          aria-label={`Plays épinglées (${scores.data?.pinned.length ?? '…'})`}
+          aria-label={`Plays épinglés (${scores.data?.pinned.length ?? '…'})`}
           defaultChecked
         />
         <div role="tabpanel" className="tab-content pt-6">
