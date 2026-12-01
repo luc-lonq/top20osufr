@@ -43,3 +43,15 @@ export function formatPlace(place: number): string {
 export function formatPlacement([from, to]: [number, number]): string {
   return from === to ? formatPlace(from) : `${from}e-${to}e`
 }
+
+const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' })
+
+// Where a player outside mainland France plays from, in French ("La
+// Réunion", "Guadeloupe", "Belgique"...); null for France.
+export function territoryName(countryCode: string): string | null {
+  const code = countryCode.toUpperCase()
+  if (code === 'FR') {
+    return null
+  }
+  return regionNames.of(code) ?? code
+}

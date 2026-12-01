@@ -5,7 +5,12 @@ import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
 import type { Player } from '@/lib/api'
 import { ppGain, rankGain } from '@/lib/evolution'
-import { formatNumber, formatPlace, formatRank } from '@/lib/format'
+import {
+  formatNumber,
+  formatPlace,
+  formatRank,
+  territoryName,
+} from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 // One entry of the results sheet: a rule, the position as a wide figure,
@@ -96,6 +101,9 @@ export function PlayerCard({
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
             <CountryFlag countryCode={player.countryCode} />
             {player.countryCode}
+            {territoryName(player.countryCode) && (
+              <span>({territoryName(player.countryCode)})</span>
+            )}
           </p>
           {player.previousTopRank !== null && (
             <p className="mt-0.5 text-sm text-ink-2">

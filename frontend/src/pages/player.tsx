@@ -8,7 +8,12 @@ import { PlayerAvatar } from '@/components/player-avatar'
 import { ScoreList } from '@/components/score-list'
 import { api, type PlayerScores as Scores } from '@/lib/api'
 import { ppGain, rankGain } from '@/lib/evolution'
-import { formatNumber, formatPlace, formatRank } from '@/lib/format'
+import {
+  formatNumber,
+  formatPlace,
+  formatRank,
+  territoryName,
+} from '@/lib/format'
 
 export function PlayerPage() {
   const id = Number(useParams().id)
@@ -51,6 +56,8 @@ export function PlayerPage() {
     },
   ]
 
+  const territory = territoryName(p.countryCode)
+
   return (
     <div className="space-y-14">
       <div className="space-y-8">
@@ -62,6 +69,12 @@ export function PlayerPage() {
           />
           <div className="min-w-0 space-y-3">
             <h1 className="text-page">{p.username}</h1>
+            {/* Outside mainland France: where from (overseas, Belgium...). */}
+            {territory && (
+              <p className="flex items-center gap-2 text-ink-2">
+                <CountryFlag countryCode={p.countryCode} />({territory})
+              </p>
+            )}
             <a
               href={`https://osu.ppy.sh/users/${p.id}`}
               target="_blank"
@@ -139,13 +152,6 @@ export function PlayerPage() {
               <dt className="text-ink-2">Plays en 2026</dt>
               <dd className="text-xl font-semibold">
                 {formatNumber(p.yearPlayCount)}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
-              <dt className="text-ink-2">Pays</dt>
-              <dd className="flex items-center gap-2 font-semibold">
-                <CountryFlag countryCode={p.countryCode} />
-                {p.countryCode}
               </dd>
             </div>
             <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
