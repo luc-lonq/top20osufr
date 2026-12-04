@@ -1,4 +1,4 @@
-# osu! FR Top 20 — 2026
+# Top 20 osu! France
 
 The community vote for the 20 best French osu! (standard) players.
 The site lists the candidates with their year in numbers (pp, ranks, top
