@@ -45,7 +45,11 @@ export class BallotEntry {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @ManyToOne(() => Ballot, (ballot) => ballot.entries, { onDelete: 'CASCADE' })
+  // Entries dropped from a re-sent ballot are deleted, not left orphaned.
+  @ManyToOne(() => Ballot, (ballot) => ballot.entries, {
+    onDelete: 'CASCADE',
+    orphanedRowAction: 'delete',
+  })
   ballot: Ballot;
 
   @Column()

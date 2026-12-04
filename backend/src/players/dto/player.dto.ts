@@ -88,7 +88,6 @@ export interface ScoreDto {
   };
 }
 
-// A play from the all-players ranking, with who set it.
 // One page of a long list, for infinite scroll.
 export interface PageDto<T> {
   items: T[];
@@ -96,6 +95,7 @@ export interface PageDto<T> {
   total: number;
 }
 
+// A play from the all-players ranking, with who set it.
 export interface TopScoreDto extends ScoreDto {
   player: Pick<PlayerDto, 'id' | 'username' | 'avatarUrl' | 'countryCode'>;
 }

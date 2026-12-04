@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { isAdminId } from './auth.service';
 import { SESSION_COOKIE, SessionUser } from './session-user';
 
 type RequestWithUser = Request & { user?: SessionUser };
@@ -38,7 +39,7 @@ export class AdminGuard extends AuthGuard {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     await super.canActivate(context);
     const request = context.switchToHttp().getRequest<RequestWithUser>();
-    if (!request.user?.isAdmin) {
+    if (!request.user || !isAdminId(request.user.id)) {
       throw new ForbiddenException();
     }
     return true;

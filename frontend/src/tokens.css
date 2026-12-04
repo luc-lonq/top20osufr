@@ -109,7 +109,6 @@
 [data-theme="dark"] {
   color-scheme: dark;
   --color-shadow: oklch(6% 0.04 264 / 0.7);
-  /* Grade colours: silver for the HD/FL grades (XH, SH), gold for X and S. */
   --color-rank-silver: oklch(86% 0.012 260);
   --color-rank-gold: oklch(86% 0.16 92);
   --color-rank-a: oklch(80% 0.19 145);

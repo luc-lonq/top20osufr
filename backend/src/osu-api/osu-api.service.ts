@@ -6,8 +6,7 @@ const OSU_API_VERSION = '20240529';
 // Refresh the token a minute before it actually expires.
 const TOKEN_EXPIRY_MARGIN_MS = 60_000;
 // osu! asks for at most 60 requests per minute, with some bursting allowed.
-// Every request of the app (token, profiles, scores, star ratings...) goes
-// through this budget.
+// Every request but sign-ins goes through this budget (see fetchWithRetry).
 const REQUESTS_PER_MINUTE =
   Number(process.env.OSU_API_REQUESTS_PER_MINUTE) || 30;
 export const REQUEST_INTERVAL_MS = 60_000 / REQUESTS_PER_MINUTE;
@@ -34,11 +33,12 @@ export class OsuRateLimitedError extends Error {
 }
 
 // Queued requests go out highest priority first: no request of a level
-// leaves while one of a level above is waiting. Logins first, then player
-// profiles, then plays, then star ratings, so the important data comes in
-// first.
+// leaves while one of a level above is waiting. The app token first, then
+// player profiles, then plays, then star ratings, so the important data
+// comes in first.
 const PRIORITIES = ['auth', 'players', 'plays', 'starRatings'] as const;
-export type OsuPriority = (typeof PRIORITIES)[number];
+// 'login': someone signing in, sent right away (see fetchWithRetry).
+export type OsuPriority = (typeof PRIORITIES)[number] | 'login';
 
 interface QueuedRequest {
   resolve: () => void;
@@ -153,10 +153,10 @@ export class OsuApiService {
   }
 
   private async fetchAppToken(): Promise<string> {
-    const data = await this.requestToken({
-      grant_type: 'client_credentials',
-      scope: 'public',
-    });
+    const data = await this.requestToken(
+      { grant_type: 'client_credentials', scope: 'public' },
+      'auth',
+    );
     this.token = data.access_token;
     this.tokenExpiresAt =
       Date.now() + data.expires_in * 1000 - TOKEN_EXPIRY_MARGIN_MS;
@@ -174,19 +174,17 @@ export class OsuApiService {
     return `${OSU_BASE_URL}/oauth/authorize?${params}`;
   }
 
-  // Exchanges an OAuth authorization code for a user access token.
   async exchangeCode(code: string, redirectUri: string): Promise<string> {
-    const data = await this.requestToken({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirectUri,
-    });
+    const data = await this.requestToken(
+      { grant_type: 'authorization_code', code, redirect_uri: redirectUri },
+      'login',
+    );
     return data.access_token;
   }
 
   // The user who owns `userToken`, with osu!standard statistics.
   getMe(userToken: string): Promise<OsuUser> {
-    return this.get<OsuUser>('/me/osu', 'auth', userToken);
+    return this.get<OsuUser>('/me/osu', 'login', userToken);
   }
 
   // `user` is an osu! user id, or a username prefixed with '@'.
@@ -308,6 +306,11 @@ export class OsuApiService {
     priority: OsuPriority,
     init: RequestInit,
   ): Promise<Response> {
+    // A login is one request per person, who is waiting on the page: never
+    // queued behind a sync, which would stall the rush when the vote opens.
+    if (priority === 'login') {
+      return fetch(url, init);
+    }
     const path = url.slice(OSU_BASE_URL.length);
     for (let attempt = 0; ; attempt++) {
       await this.acquire(priority);
@@ -323,7 +326,7 @@ export class OsuApiService {
 
   // Resolves when the request may be sent: by priority, then in arrival
   // order.
-  private acquire(priority: OsuPriority): Promise<void> {
+  private acquire(priority: Exclude<OsuPriority, 'login'>): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       this.queues[PRIORITIES.indexOf(priority)].push({ resolve, reject });
       this.drain();
@@ -391,11 +394,12 @@ export class OsuApiService {
 
   private async requestToken(
     body: Record<string, string>,
+    priority: OsuPriority,
   ): Promise<OsuTokenResponse> {
     const { clientId, clientSecret } = this.credentials();
     const response = await this.fetchWithRetry(
       `${OSU_BASE_URL}/oauth/token`,
-      'auth',
+      priority,
       {
         method: 'POST',
         headers: {

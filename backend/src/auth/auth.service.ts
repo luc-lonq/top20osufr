@@ -47,7 +47,7 @@ export class AuthService {
       countryCode: me.country_code,
       avatarUrl: me.avatar_url,
       playCount: me.statistics.play_count,
-      isAdmin: adminIds().has(me.id),
+      isAdmin: isAdminId(me.id),
       canVote: voteBlockers.length === 0,
       voteBlockers,
     };
@@ -55,11 +55,10 @@ export class AuthService {
   }
 }
 
-function adminIds(): Set<number> {
-  return new Set(
-    (process.env.ADMIN_OSU_IDS ?? '')
-      .split(',')
-      .map((id) => Number(id.trim()))
-      .filter(Boolean),
-  );
+// Read on every check, so removing an id takes effect without waiting for
+// the session to expire.
+export function isAdminId(osuId: number): boolean {
+  return (process.env.ADMIN_OSU_IDS ?? '')
+    .split(',')
+    .some((id) => Number(id.trim()) === osuId);
 }

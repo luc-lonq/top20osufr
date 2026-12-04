@@ -1,2 +1,4 @@
 .vscode
 .env
+# Database backups written by the deploy job.
+backups/

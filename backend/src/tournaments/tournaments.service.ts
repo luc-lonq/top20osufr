@@ -76,8 +76,7 @@ export class TournamentsService {
     }));
   }
 
-  // The tournaments, most recent first, with each participant's name and
-  // avatar: the candidate's when they are one, else the synced profile.
+  // The tournaments, most recent first, with each participant's profile.
   async getTournaments(): Promise<TournamentDto[]> {
     const profiles = await this.loadProfiles();
     return [...TOURNAMENTS_2026]

@@ -27,10 +27,18 @@ import type {
   UpdatePlayerDto,
 } from './dto/player.dto';
 import { PlayersService } from './players.service';
+import { ScoresService } from './scores.service';
+import { SyncStateService } from './sync-state.service';
+import { SyncService } from './sync.service';
 
 @Controller('players')
 export class PlayersController {
-  constructor(private readonly playersService: PlayersService) {}
+  constructor(
+    private readonly playersService: PlayersService,
+    private readonly scoresService: ScoresService,
+    private readonly syncService: SyncService,
+    private readonly syncState: SyncStateService,
+  ) {}
 
   // The players by pp, 50 at a time as lists scroll. Filters:
   // votable=true, q (part of the username), ids=1,2,3 (those players).
@@ -55,13 +63,11 @@ export class PlayersController {
     });
   }
 
-  // When the data was last synced, and the freeze for the vote.
   @Get('sync-status')
   getSyncStatus(): Promise<SyncStatusDto> {
-    return this.playersService.getSyncStatus();
+    return this.syncState.getStatus();
   }
 
-  // Admin: freeze now or unfreeze, or move the freeze date.
   @Put('freeze')
   @UseGuards(AdminGuard)
   updateFreeze(@Body() body: UpdateFreezeDto): Promise<SyncStatusDto> {
@@ -78,7 +84,7 @@ export class PlayersController {
       }
       update.freezeAt = date;
     }
-    return this.playersService.updateFreeze(update);
+    return this.syncService.updateFreeze(update);
   }
 
   // Declared before ':id' so the path is not read as an id.
@@ -94,7 +100,7 @@ export class PlayersController {
 
   @Get(':id/scores')
   getScores(@Param('id', ParseIntPipe) id: number): Promise<PlayerScoresDto> {
-    return this.playersService.getScores(id);
+    return this.scoresService.getScores(id);
   }
 
   @Post()
@@ -121,7 +127,7 @@ export class PlayersController {
   @UseGuards(AdminGuard)
   @HttpCode(204)
   refreshAll(): Promise<void> {
-    return this.playersService.refreshAll();
+    return this.syncService.refreshAll();
   }
 
   @Patch(':id')

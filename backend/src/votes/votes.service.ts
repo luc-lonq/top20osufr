@@ -10,6 +10,7 @@ import { SessionUser } from '../auth/session-user';
 import { POINT_TIERS } from '../common/vote-rules';
 import type { PageDto } from '../players/dto/player.dto';
 import { PlayersService } from '../players/players.service';
+import { SyncStateService } from '../players/sync-state.service';
 import { Ballot, BallotEntry } from './ballot.entity';
 import {
   AdminBallotDto,
@@ -31,13 +32,14 @@ export class VotesService {
     @InjectRepository(VoteSettings)
     private readonly settingsRepository: Repository<VoteSettings>,
     private readonly playersService: PlayersService,
+    private readonly syncState: SyncStateService,
   ) {}
 
-  // Open until an admin closes it or closeAt passes. Opens once when the
-  // osu! data freezes.
+  // Closed until the osu! data freezes (it opens once then) or an admin
+  // opens it; closes from the switch or when closeAt passes.
   async getStatus(): Promise<VoteStatusDto> {
     const settings = await this.loadSettings();
-    const freezeAt = this.playersService.frozenSince();
+    const freezeAt = this.syncState.frozenSince();
     if (
       freezeAt &&
       settings.openedForFreezeAt?.getTime() !== freezeAt.getTime()
@@ -49,7 +51,6 @@ export class VotesService {
     return this.toStatus(settings);
   }
 
-  // Admin: opens or closes the vote, or sets when it closes.
   async updateStatus(update: {
     open?: boolean;
     closeAt?: Date | null;
@@ -87,7 +88,7 @@ export class VotesService {
     return (
       (await this.settingsRepository.findOneBy({ id: VOTE_SETTINGS_ID })) ?? {
         id: VOTE_SETTINGS_ID,
-        open: true,
+        open: false,
         closeAt: null,
         openedForFreezeAt: null,
       }
@@ -122,14 +123,14 @@ export class VotesService {
     }
     await this.validateEntries(entries);
 
+    // Updated in place, in one transaction: an excluded ballot stays
+    // excluded, and the old entries go only once the new ones are saved.
     const existing = await this.ballotsRepository.findOneBy({
       voterId: voter.id,
     });
-    if (existing) {
-      await this.ballotsRepository.remove(existing);
-    }
     const ballot = await this.ballotsRepository.save(
       this.ballotsRepository.create({
+        ...existing,
         voterId: voter.id,
         voterUsername: voter.username,
         voterCountryCode: voter.countryCode,
@@ -219,8 +220,11 @@ export class VotesService {
   }
 
   private async validateEntries(entries: BallotEntryDto[]): Promise<void> {
-    if (!Array.isArray(entries)) {
-      throw new BadRequestException('entries must be an array');
+    if (
+      !Array.isArray(entries) ||
+      !entries.every((entry) => typeof entry === 'object' && entry !== null)
+    ) {
+      throw new BadRequestException('entries must be an array of objects');
     }
     const playerIds = entries.map((entry) => entry.playerId);
     if (new Set(playerIds).size !== playerIds.length) {
@@ -231,9 +235,9 @@ export class VotesService {
 
     const votable = await this.playersService.getVotablePlayerIds();
     for (const entry of entries) {
-      if (!Number.isInteger(entry?.playerId) || !votable.has(entry.playerId)) {
+      if (!Number.isInteger(entry.playerId) || !votable.has(entry.playerId)) {
         throw new BadRequestException(
-          `Le joueur ${entry?.playerId} ne peut pas recevoir de vote.`,
+          `Le joueur ${entry.playerId} ne peut pas recevoir de vote.`,
         );
       }
     }

@@ -14,9 +14,13 @@ import { Player } from './player.entity';
 import { StarRating } from './star-rating.entity';
 import { DATA_FREEZE_AT } from '../common/vote-rules';
 import { TournamentsService } from '../tournaments/tournaments.service';
+import { BadgesService } from './badges.service';
 import { PlayersService } from './players.service';
+import { ScoresService } from './scores.service';
 import { SnapshotService } from './snapshot.service';
 import { SyncState } from './sync-state.entity';
+import { SyncStateService } from './sync-state.service';
+import { SyncService } from './sync.service';
 
 function osuUser(yearPlayCount: number): OsuUser {
   return {
@@ -80,11 +84,16 @@ function osuScore(
   };
 }
 
-describe('PlayersService', () => {
-  let service: PlayersService;
+// The players module's services together, on in-memory repositories.
+describe('Players module', () => {
+  let players: PlayersService;
+  let scores: ScoresService;
+  let sync: SyncService;
+  let badges: BadgesService;
+  let syncState: SyncStateService;
   let stored: Player | null;
   let scoreRows: Map<number, PlayerScores>;
-  let syncState: SyncState | null;
+  let syncStateRow: SyncState | null;
   let hiddenBadges: HiddenBadge[];
   const snapshotService = { exportPlayers: jest.fn() };
   const osuApi = {
@@ -97,7 +106,7 @@ describe('PlayersService', () => {
   beforeEach(async () => {
     stored = null;
     scoreRows = new Map();
-    syncState = null;
+    syncStateRow = null;
     hiddenBadges = [];
     snapshotService.exportPlayers
       .mockReset()
@@ -107,6 +116,7 @@ describe('PlayersService', () => {
       count: () => Promise.resolve(stored ? 1 : 0),
       find: () => Promise.resolve(stored ? [{ ...stored }] : []),
       findOneBy: () => Promise.resolve(stored && { ...stored }),
+      existsBy: () => Promise.resolve(stored !== null),
       create: (player: Partial<Player>) => ({ ...player }) as Player,
       save: (player: Player) => {
         stored = { ...player };
@@ -121,6 +131,10 @@ describe('PlayersService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PlayersService,
+        ScoresService,
+        SyncService,
+        BadgesService,
+        SyncStateService,
         { provide: getRepositoryToken(Player), useValue: repository },
         {
           provide: getRepositoryToken(PlayerScores),
@@ -150,9 +164,10 @@ describe('PlayersService', () => {
         {
           provide: getRepositoryToken(SyncState),
           useValue: {
-            findOneBy: () => Promise.resolve(syncState && { ...syncState }),
+            findOneBy: () =>
+              Promise.resolve(syncStateRow && { ...syncStateRow }),
             save: (row: SyncState) => {
-              syncState = { ...row };
+              syncStateRow = { ...row };
               return Promise.resolve(row);
             },
           },
@@ -177,19 +192,23 @@ describe('PlayersService', () => {
       ],
     }).compile();
 
-    service = module.get<PlayersService>(PlayersService);
+    players = module.get(PlayersService);
+    scores = module.get(ScoresService);
+    sync = module.get(SyncService);
+    badges = module.get(BadgesService);
+    syncState = module.get(SyncStateService);
   });
 
   it('counts only the playcount of the vote year', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
-    const player = await service.addPlayer('1');
+    const player = await players.addPlayer('1');
     expect(player.yearPlayCount).toBe(6_000);
     expect(player.votable).toBe(true);
   });
 
   it('keeps only the badges awarded during the vote year', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
-    const player = await service.addPlayer('1');
+    const player = await players.addPlayer('1');
     expect(player.badges).toEqual([
       {
         awardedAt: '2026-03-01T00:00:00Z',
@@ -202,7 +221,7 @@ describe('PlayersService', () => {
 
   it('makes a player under 5000 playcount ineligible', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(4_999));
-    const player = await service.addPlayer('1');
+    const player = await players.addPlayer('1');
     expect(player.eligible).toBe(false);
     expect(player.votable).toBe(false);
     expect(player.ineligibilityReasons[0]).toContain('5000');
@@ -210,18 +229,18 @@ describe('PlayersService', () => {
 
   it('lets an admin override the playcount rule, kept across refreshes', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(4_999));
-    await service.addPlayer('1');
-    await service.updatePlayer(1, { eligible: true });
-    const refreshed = await service.addPlayer('1');
+    await players.addPlayer('1');
+    await players.updatePlayer(1, { eligible: true });
+    const refreshed = await players.addPlayer('1');
     expect(refreshed.eligibilityOverridden).toBe(true);
     expect(refreshed.votable).toBe(true);
   });
 
   it('goes back to the playcount rule when the override is removed', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(4_999));
-    await service.addPlayer('1');
-    await service.updatePlayer(1, { eligible: true });
-    const player = await service.updatePlayer(1, { eligible: null });
+    await players.addPlayer('1');
+    await players.updatePlayer(1, { eligible: true });
+    const player = await players.updatePlayer(1, { eligible: null });
     expect(player.eligibilityOverridden).toBe(false);
     expect(player.votable).toBe(false);
   });
@@ -239,11 +258,11 @@ describe('PlayersService', () => {
           : [],
       ),
     );
-    await service.addPlayer('1');
-    await service.syncAll();
-    const scores = await service.getTopScores();
-    expect(scores.map((score) => score.id)).toEqual([3, 2]);
-    expect(scores[0].player).toMatchObject({ id: 1 });
+    await players.addPlayer('1');
+    await sync.syncAll();
+    const top = await scores.getTopScores();
+    expect(top.map((score) => score.id)).toEqual([3, 2]);
+    expect(top[0].player).toMatchObject({ id: 1 });
   });
 
   it('serves the top plays a page at a time', async () => {
@@ -257,9 +276,9 @@ describe('PlayersService', () => {
           : [],
       ),
     );
-    await service.addPlayer('1');
-    await service.syncAll();
-    const page = await service.getTopScoresPage(1, 1);
+    await players.addPlayer('1');
+    await sync.syncAll();
+    const page = await scores.getTopScoresPage(1, 1);
     expect(page.items.map((score) => score.id)).toEqual([2]);
     expect(page.total).toBe(3);
   });
@@ -269,8 +288,8 @@ describe('PlayersService', () => {
     osuApi.getUserScores.mockResolvedValue([
       osuScore(1, 500, '2026-02-01T10:00:00Z'),
     ]);
-    await service.addPlayer('1');
-    const { best } = await service.getScores(1);
+    await players.addPlayer('1');
+    const { best } = await scores.getScores(1);
     expect(best[0]).toMatchObject({
       count300: 900,
       count100: 20,
@@ -297,12 +316,12 @@ describe('PlayersService', () => {
           : [osuScore(1, 500, '2026-02-01T10:00:00Z', ['DT', 'HD'])],
       ),
     );
-    await service.addPlayer('1');
+    await players.addPlayer('1');
     // Stored first with the nomod rating, fixed once fetched.
-    const first = await service.getScores(1);
+    const first = await scores.getScores(1);
     expect(first.best.map((score) => score.beatmap.starRating)).toEqual([6, 6]);
     await new Promise((resolve) => setImmediate(resolve));
-    const { best, pinned } = await service.getScores(1);
+    const { best, pinned } = await scores.getScores(1);
     expect(best.map((score) => score.beatmap.starRating)).toEqual([8.5, 6]);
     expect(pinned[0].beatmap.starRating).toBe(8.5);
     expect(osuApi.getBeatmapAttributes).toHaveBeenCalledTimes(1);
@@ -323,13 +342,13 @@ describe('PlayersService', () => {
       ...osuUser(6_000),
       badges: [badge('late-2025-tournament'), badge('2026-tournament')],
     });
-    await service.addPlayer('1');
+    await players.addPlayer('1');
     hiddenBadges = [{ imageUrl: 'late-2025-tournament' }];
-    const [player] = await service.getPlayers();
+    const [player] = await players.getPlayers();
     expect(player.badges.map((b) => b.imageUrl)).toEqual(['2026-tournament']);
-    const site = await service.getBadges();
+    const site = await badges.getBadges();
     expect(site.map((b) => b.imageUrl)).toEqual(['2026-tournament']);
-    const admin = await service.getBadges(true);
+    const admin = await badges.getBadges(true);
     expect(admin.map((b) => [b.imageUrl, b.hidden])).toEqual([
       ['late-2025-tournament', true],
       ['2026-tournament', false],
@@ -347,23 +366,23 @@ describe('PlayersService', () => {
 
     it('refuses to add a player outside it, or without a rank', async () => {
       osuApi.getUser.mockResolvedValue(ranked(10_001));
-      await expect(service.addPlayer('1')).rejects.toThrow(BadRequestException);
+      await expect(players.addPlayer('1')).rejects.toThrow(BadRequestException);
       osuApi.getUser.mockResolvedValue(ranked(null));
-      await expect(service.addPlayer('1')).rejects.toThrow(BadRequestException);
+      await expect(players.addPlayer('1')).rejects.toThrow(BadRequestException);
       expect(stored).toBeNull();
     });
 
     it('removes a player who dropped out of it at the next sync', async () => {
       osuApi.getUser.mockResolvedValue(ranked(10_000));
-      await service.addPlayer('1');
-      await service.syncAll();
+      await players.addPlayer('1');
+      await sync.syncAll();
       expect(stored).not.toBeNull();
       expect(scoreRows.has(1)).toBe(true);
 
       osuApi.getUser.mockResolvedValue(ranked(12_345));
       osuApi.getUserScores.mockClear();
-      syncState = null;
-      await service.syncAll();
+      syncStateRow = null;
+      await sync.syncAll();
       expect(stored).toBeNull();
       expect(scoreRows.has(1)).toBe(false);
       // Removed before its plays were fetched.
@@ -377,7 +396,7 @@ describe('PlayersService', () => {
       ]);
       osuApi.getUser.mockResolvedValue(ranked(9_999));
       osuApi.getUser.mockClear();
-      const imported = await service.importFromRanking(2);
+      const imported = await players.importFromRanking(2);
       expect(imported).toHaveLength(1);
       expect(osuApi.getUser).toHaveBeenCalledTimes(1);
       expect(osuApi.getUser).toHaveBeenCalledWith(1);
@@ -389,10 +408,10 @@ describe('PlayersService', () => {
     osuApi.getUserScores.mockResolvedValue([
       osuScore(1, 500, '2026-02-01T10:00:00Z'),
     ]);
-    await service.addPlayer('1');
-    await service.getScores(1);
+    await players.addPlayer('1');
+    await scores.getScores(1);
     osuApi.getUserScores.mockClear();
-    const { best } = await service.getScores(1);
+    const { best } = await scores.getScores(1);
     expect(best).toHaveLength(1);
     expect(osuApi.getUserScores).not.toHaveBeenCalled();
   });
@@ -405,83 +424,83 @@ describe('PlayersService', () => {
 
     it('refuses to add or refresh players', async () => {
       freezeTime();
-      await expect(service.addPlayer('1')).rejects.toThrow(ConflictException);
-      await expect(service.refreshAll()).rejects.toThrow(ConflictException);
+      await expect(players.addPlayer('1')).rejects.toThrow(ConflictException);
+      await expect(sync.refreshAll()).rejects.toThrow(ConflictException);
     });
 
     it('runs one final sync, writes the snapshot, then never syncs again', async () => {
       osuApi.getUser.mockResolvedValue(osuUser(6_000));
-      await service.addPlayer('1');
+      await players.addPlayer('1');
       osuApi.getUser.mockClear();
       osuApi.getUserScores.mockClear();
 
       freezeTime();
-      await service.tick();
+      await sync.tick();
       expect(osuApi.getUser).toHaveBeenCalledTimes(1);
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
-      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+      expect(syncStateRow?.frozenAt).toBeInstanceOf(Date);
 
-      await service.tick();
-      await service.syncAll();
+      await sync.tick();
+      await sync.syncAll();
       expect(osuApi.getUser).toHaveBeenCalledTimes(1);
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
-      expect((await service.getSyncStatus()).frozenAt).toBeInstanceOf(Date);
+      expect((await syncState.getStatus()).frozenAt).toBeInstanceOf(Date);
     });
 
     it('retries the final sync when osu! rate limits it', async () => {
       osuApi.getUser.mockResolvedValue(osuUser(6_000));
-      await service.addPlayer('1');
+      await players.addPlayer('1');
 
       freezeTime();
       osuApi.getUser.mockRejectedValueOnce(
         new OsuRateLimitedError(new Date(Date.now() + 60_000)),
       );
-      await service.tick();
+      await sync.tick();
       // Frozen (nothing else syncs), but not done: no snapshot yet.
-      expect(service.isFrozen()).toBe(true);
-      expect(syncState?.frozenAt ?? null).toBeNull();
+      expect(syncState.isFrozen()).toBe(true);
+      expect(syncStateRow?.frozenAt ?? null).toBeNull();
       expect(snapshotService.exportPlayers).not.toHaveBeenCalled();
 
-      await service.tick();
-      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+      await sync.tick();
+      expect(syncStateRow?.frozenAt).toBeInstanceOf(Date);
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
     });
 
     it('freezes right away from the admin switch, and unfreezes', async () => {
       osuApi.getUser.mockResolvedValue(osuUser(6_000));
-      await service.addPlayer('1');
+      await players.addPlayer('1');
       osuApi.getUser.mockClear();
 
-      const status = await service.updateFreeze({ frozen: true });
+      const status = await sync.updateFreeze({ frozen: true });
       expect(status.frozen).toBe(true);
-      await expect(service.addPlayer('1')).rejects.toThrow(ConflictException);
+      await expect(players.addPlayer('1')).rejects.toThrow(ConflictException);
       // The final sync, in the background.
       await new Promise((resolve) => setImmediate(resolve));
-      await service.tick();
+      await sync.tick();
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
-      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+      expect(syncStateRow?.frozenAt).toBeInstanceOf(Date);
 
-      const unfrozen = await service.updateFreeze({ frozen: false });
+      const unfrozen = await sync.updateFreeze({ frozen: false });
       expect(unfrozen).toMatchObject({
         frozen: false,
         frozenAt: null,
         freezeAt: null,
       });
-      await service.tick();
+      await sync.tick();
       expect(snapshotService.exportPlayers).toHaveBeenCalledTimes(1);
-      await expect(service.addPlayer('1')).resolves.toBeDefined();
+      await expect(players.addPlayer('1')).resolves.toBeDefined();
     });
 
     it('freezes at the date an admin sets', async () => {
       const at = new Date(Date.now() + 60_000);
-      expect(await service.updateFreeze({ freezeAt: at })).toMatchObject({
+      expect(await sync.updateFreeze({ freezeAt: at })).toMatchObject({
         freezeAt: at,
         frozen: false,
       });
       jest.spyOn(Date, 'now').mockReturnValue(at.getTime());
-      expect((await service.getSyncStatus()).frozen).toBe(true);
-      await service.tick();
-      expect(syncState?.frozenAt).toBeInstanceOf(Date);
+      expect((await syncState.getStatus()).frozen).toBe(true);
+      await sync.tick();
+      expect(syncStateRow?.frozenAt).toBeInstanceOf(Date);
     });
   });
 });

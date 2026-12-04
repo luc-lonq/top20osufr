@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { SessionUser } from '../auth/session-user';
 import { PlayersService } from '../players/players.service';
+import { SyncStateService } from '../players/sync-state.service';
 import { Ballot } from './ballot.entity';
 import { VoteSettings } from './vote-settings.entity';
 import { BallotEntryDto } from './dto/vote.dto';
@@ -28,7 +29,7 @@ describe('VotesService', () => {
   let service: VotesService;
   const repository = {
     findOneBy: jest.fn().mockResolvedValue(null),
-    remove: jest.fn(),
+    find: jest.fn(),
     create: jest.fn((ballot: Partial<Ballot>) => ballot),
     save: jest.fn((ballot: Partial<Ballot>) =>
       Promise.resolve({ id: 1, ...ballot }),
@@ -39,7 +40,7 @@ describe('VotesService', () => {
       }),
     }),
   };
-  // The vote settings row, absent until an admin sets it.
+  // The vote settings row: open, unless a test starts without it.
   let settings: VoteSettings | null;
   // When the osu! data froze, if it did.
   let frozenSince: Date | null;
@@ -52,7 +53,12 @@ describe('VotesService', () => {
   };
 
   beforeEach(async () => {
-    settings = null;
+    settings = {
+      id: 'main',
+      open: true,
+      closeAt: null,
+      openedForFreezeAt: null,
+    };
     frozenSince = null;
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -65,12 +71,20 @@ describe('VotesService', () => {
         {
           provide: PlayersService,
           useValue: {
-            frozenSince: () => frozenSince,
+            getPlayers: () =>
+              Promise.resolve([
+                { id: 100, username: 'alice', avatarUrl: 'a.png' },
+                { id: 101, username: 'bob', avatarUrl: 'b.png' },
+              ]),
             getVotablePlayerIds: () =>
               Promise.resolve(
                 new Set(Array.from({ length: 30 }, (_, i) => 100 + i)),
               ),
           },
+        },
+        {
+          provide: SyncStateService,
+          useValue: { frozenSince: () => frozenSince },
         },
       ],
     }).compile();
@@ -120,7 +134,28 @@ describe('VotesService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('is open until an admin closes it, then refuses ballots', async () => {
+  it('keeps an excluded ballot excluded when the voter sends it again', async () => {
+    repository.findOneBy.mockResolvedValueOnce({
+      id: 7,
+      voterId: voter.id,
+      excluded: true,
+      entries: [],
+    });
+    const saved = await service.submitBallot(voter, fullBallot);
+    expect(saved).toMatchObject({ id: 7, excluded: true });
+    expect(saved.entries).toHaveLength(20);
+  });
+
+  it('rejects entries that are not objects', async () => {
+    await expect(
+      service.submitBallot(voter, [null] as unknown as BallotEntryDto[]),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('is closed until opened, then refuses ballots once an admin closes it', async () => {
+    settings = null;
+    expect(await service.getStatus()).toEqual({ open: false, closeAt: null });
+    await service.updateStatus({ open: true });
     expect(await service.getStatus()).toEqual({ open: true, closeAt: null });
     await service.updateStatus({ open: false });
     expect(await service.getStatus()).toMatchObject({ open: false });
@@ -163,6 +198,62 @@ describe('VotesService', () => {
     expect((await service.getStatus()).open).toBe(true);
     await service.updateStatus({ open: false });
     expect((await service.getStatus()).open).toBe(false);
+  });
+
+  it('counts the points of the ballots not excluded, ties broken by votes', async () => {
+    const ballot = (excluded: boolean, entries: BallotEntryDto[]) => ({
+      excluded,
+      entries,
+    });
+    repository.find.mockResolvedValueOnce([
+      ballot(false, [
+        { playerId: 100, points: 10 },
+        { playerId: 101, points: 5 },
+      ]),
+      ballot(false, [
+        { playerId: 101, points: 5 },
+        { playerId: 102, points: 3 },
+      ]),
+      // A troll ballot: none of its points count.
+      ballot(true, [
+        { playerId: 102, points: 10 },
+        { playerId: 100, points: 9 },
+      ]),
+    ]);
+    const { countedBallots, excludedBallots, results } =
+      await service.getResults();
+    expect({ countedBallots, excludedBallots }).toEqual({
+      countedBallots: 2,
+      excludedBallots: 1,
+    });
+    expect(results).toEqual([
+      // 10 points each: bob has more votes.
+      {
+        playerId: 101,
+        username: 'bob',
+        avatarUrl: 'b.png',
+        points: 10,
+        votes: 2,
+        pointsBreakdown: { 5: 2 },
+      },
+      {
+        playerId: 100,
+        username: 'alice',
+        avatarUrl: 'a.png',
+        points: 10,
+        votes: 1,
+        pointsBreakdown: { 10: 1 },
+      },
+      // Gone from the player list: shown by id.
+      {
+        playerId: 102,
+        username: '#102',
+        avatarUrl: '',
+        points: 3,
+        votes: 1,
+        pointsBreakdown: { 3: 1 },
+      },
+    ]);
   });
 
   it('deletes every ballot', async () => {

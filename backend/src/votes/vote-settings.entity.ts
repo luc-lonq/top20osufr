@@ -1,14 +1,14 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 // Whether ballots can be sent, switched by an admin at any time. A single
-// row; open until an admin closes it. It also opens when the osu! data
-// freezes, and closes by itself at closeAt.
+// row; closed until the osu! data freezes or an admin opens it, and closes
+// by itself at closeAt.
 @Entity('vote_settings')
 export class VoteSettings {
   @PrimaryColumn()
   id: string;
 
-  @Column({ default: true })
+  @Column({ default: false })
   open: boolean;
 
   // When the vote closes by itself; null: never.

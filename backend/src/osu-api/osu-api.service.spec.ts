@@ -60,6 +60,19 @@ describe('OsuApiService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('lets logins through during a long rate limit', async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(tokenBody))
+      .mockResolvedValueOnce(jsonResponse({}, 429, { 'retry-after': '1800' }))
+      .mockResolvedValueOnce(jsonResponse(tokenBody))
+      .mockResolvedValueOnce(jsonResponse({ id: 1 }));
+    await expect(service.getUserScores(1, 'best')).rejects.toThrow(
+      OsuRateLimitedError,
+    );
+    const userToken = await service.exchangeCode('code', 'http://x');
+    expect(await service.getMe(userToken)).toEqual({ id: 1 });
+  });
+
   it('spaces requests out once the burst is spent', async () => {
     jest.useFakeTimers();
     try {

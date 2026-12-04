@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthGuard, CurrentUser } from './auth.guard';
-import { AuthService } from './auth.service';
+import { AuthService, isAdminId } from './auth.service';
 import { OAUTH_STATE_COOKIE, SESSION_COOKIE } from './session-user';
 import type { SessionUser } from './session-user';
 
@@ -61,7 +61,7 @@ export class AuthController {
   @Get('me')
   @UseGuards(AuthGuard)
   me(@CurrentUser() user: SessionUser): SessionUser {
-    return user;
+    return { ...user, isAdmin: isAdminId(user.id) };
   }
 
   @Post('logout')

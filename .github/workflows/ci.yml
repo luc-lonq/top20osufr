@@ -1,0 +1,97 @@
+# Lint, tests and build of both apps on every push to main and every PR;
+# a push to main that passes them deploys to the VPS.
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # Without the script's --fix: report, don't rewrite.
+      - run: npx eslint "src/**/*.ts"
+      # The build skips the tests' types: check them all.
+      - run: npx tsc --noEmit
+      - run: npm test
+      - run: npm run build
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      # Type-checks, then builds.
+      - run: npm run build
+
+  # Runs DEPLOY.md's update in the server's clone, which holds .env and
+  # last year's export. Never on pull requests: their code must not run there.
+  deploy:
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    # One deploy at a time, none cancelled halfway.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ vars.APP_DIR }}
+    env:
+      COMPOSE: docker compose -f docker-compose.prod.yml
+    steps:
+      - name: Check the app's folder is set
+        working-directory: .
+        run: |
+          if [ -z "${{ vars.APP_DIR }}" ]; then
+            echo "::error::Set the APP_DIR repository variable to the server's clone"
+            exit 1
+          fi
+      - name: Back up the database
+        run: |
+          if [ -n "$($COMPOSE ps -q db)" ]; then
+            mkdir -p backups
+            $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+              > "backups/$(date +%F-%H%M%S).sql"
+            # The 10 latest are enough.
+            ls -1t backups/*.sql | tail -n +11 | xargs -r rm --
+          fi
+      - name: Update the code to the tested commit
+        run: |
+          git fetch origin main
+          git merge --ff-only ${{ github.sha }}
+      - name: Rebuild and restart
+        run: |
+          $COMPOSE up -d --build
+          docker image prune -f
+      - name: Check the API answers
+        run: |
+          for i in $(seq 30); do
+            if $COMPOSE exec -T backend wget -qO- http://localhost:3000/api/votes/status; then
+              exit 0
+            fi
+            sleep 2
+          done
+          $COMPOSE logs --tail 50 backend
+          exit 1

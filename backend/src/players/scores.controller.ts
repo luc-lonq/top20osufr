@@ -1,11 +1,11 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { parsePage } from '../common/pagination';
 import type { PageDto, TopScoreDto } from './dto/player.dto';
-import { PlayersService } from './players.service';
+import { ScoresService } from './scores.service';
 
 @Controller('scores')
 export class ScoresController {
-  constructor(private readonly playersService: PlayersService) {}
+  constructor(private readonly scoresService: ScoresService) {}
 
   // The best plays, best first, 50 at a time as the page scrolls.
   @Get()
@@ -14,6 +14,6 @@ export class ScoresController {
     @Query('limit') limit?: string,
   ): Promise<PageDto<TopScoreDto>> {
     const page = parsePage(offset, limit, 50);
-    return this.playersService.getTopScoresPage(page.offset, page.limit);
+    return this.scoresService.getTopScoresPage(page.offset, page.limit);
   }
 }

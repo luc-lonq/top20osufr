@@ -31,10 +31,6 @@ export class LegacyService {
   private readonly logger = new Logger(LegacyService.name);
   private snapshots: Map<number, LegacySnapshot> | null = null;
 
-  getSnapshots(): LegacySnapshot[] {
-    return [...this.load().values()];
-  }
-
   getSnapshot(osuId: number): LegacySnapshot | null {
     return this.load().get(osuId) ?? null;
   }

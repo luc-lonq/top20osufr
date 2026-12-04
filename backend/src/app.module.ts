@@ -1,7 +1,5 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { LegacyModule } from './legacy/legacy.module';
 import { PlayersModule } from './players/players.module';
@@ -18,7 +16,8 @@ import { VotesModule } from './votes/votes.module';
       password: process.env.DB_PASSWORD ?? 'osufr',
       database: process.env.DB_NAME ?? 'osufr',
       autoLoadEntities: true,
-      // Auto-creates/updates tables from entities. Dev only: replace with migrations before prod.
+      // Tables follow the entities at start: DEPLOY.md backs up first.
+      // shortcut: a renamed field drops its column, add migrations if the schema keeps changing.
       synchronize: true,
     }),
     AuthModule,
@@ -27,7 +26,5 @@ import { VotesModule } from './votes/votes.module';
     TournamentsModule,
     VotesModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}

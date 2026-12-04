@@ -24,6 +24,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { PlayerAvatar } from '@/components/player-avatar'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { useLoadMore } from '@/hooks/use-load-more'
 import { useRefetchAt } from '@/hooks/use-refetch-at'
 import { useSession } from '@/hooks/use-session'
@@ -162,16 +163,6 @@ function BallotForm({ closed }: { closed: boolean }) {
   )
 }
 
-// The search, once the user stops typing for a moment.
-function useDebounced(value: string, delayMs: number): string {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs)
-    return () => clearTimeout(timer)
-  }, [value, delayMs])
-  return debounced
-}
-
 function BallotEditor({
   tiers,
   placedPlayers,
@@ -187,14 +178,14 @@ function BallotEditor({
 }) {
   const queryClient = useQueryClient()
   const [placements, setPlacements] = useState<Placements>(() =>
-    initialPlacements(tiers, existing),
+    initialPlacements(tiers, existing, placedPlayers),
   )
   const [search, setSearch] = useState('')
   const [dragged, setDragged] = useState<Player | null>(null)
 
   // The votable players by pp, 50 at a time as the list scrolls; the
   // search runs on the server.
-  const query = useDebounced(search.trim(), 250)
+  const query = useDebouncedValue(search.trim(), 250)
   const poolPages = useInfiniteQuery({
     queryKey: ['players', 'vote', query],
     queryFn: ({ pageParam }) =>
@@ -238,7 +229,7 @@ function BallotEditor({
 
   const placedIds = new Set(Object.values(placements).flat())
   const pool = loaded.filter((p) => !placedIds.has(p.id))
-  // Players matching the search, minus those already placed.
+  // The list hides placed players: leave them out of the search's count.
   const placedMatching = [...placedIds].filter((id) =>
     known.get(id)?.username.toLowerCase().includes(query.toLowerCase()),
   ).length
@@ -781,14 +772,21 @@ function PlayerChip({
   )
 }
 
+// A saved player who can no longer receive votes is left out: their place
+// frees up for the voter to fill again.
 function initialPlacements(
   tiers: PointTier[],
   existing: Ballot | null,
+  votable: Player[],
 ): Placements {
+  const votableIds = new Set(votable.map((player) => player.id))
   const placements: Placements = {}
   for (const tier of tiers) {
     placements[tier.points] = (existing?.entries ?? [])
-      .filter((entry) => entry.points === tier.points)
+      .filter(
+        (entry) =>
+          entry.points === tier.points && votableIds.has(entry.playerId),
+      )
       .map((entry) => entry.playerId)
       .slice(0, tier.slots)
   }

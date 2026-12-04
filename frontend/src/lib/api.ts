@@ -164,7 +164,6 @@ export interface Score {
   }
 }
 
-// A play from the all-players ranking, with who set it.
 // One page of a long list, for infinite scroll.
 export interface Page<T> {
   items: T[]
@@ -183,6 +182,7 @@ export function nextPageOffset<T>(
     : undefined
 }
 
+// A play from the all-players ranking, with who set it.
 export interface TopScore extends Score {
   player: Pick<Player, 'id' | 'username' | 'avatarUrl' | 'countryCode'>
 }
@@ -315,7 +315,6 @@ export const api = {
   deletePlayer: (id: number) => send<void>('DELETE', `/players/${id}`),
 
   tiers: () => request<PointTier[]>('/votes/tiers'),
-  // Whether ballots can be sent; an admin opens and closes it.
   voteStatus: () => request<VoteStatus>('/votes/status'),
   // Admin: opens or closes the vote, or sets when it closes (null: never).
   updateVoteStatus: (update: { open?: boolean; closeAt?: string | null }) =>

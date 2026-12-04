@@ -1,7 +1,3 @@
-/* Hallmark · shape: app screen · genre: atmospheric · theme: Midnight (by request) · redesign: full
- * nav: kept top bar, wordmark and five links, the active one underlined in red · signature: the points ladder, a ruled sheet from 10 down to 2 with its figures in the wide light cut · states: loading, empty, error, full
- * axes: dark/grotesk-sans/warm · posture: committed · contrast: pass · brand: the user's bleu, blanc, rouge, so red takes the azure's place as the one signal · v2.0.0 */
-/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: S, the cards could sit on any leaderboard; set each like a result line, the position as a wide light figure and rules doing the boxing */
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./base.css" layer(base);
