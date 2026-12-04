@@ -1,33 +1,33 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Pagination } from '@/components/pagination'
 import { ScoreList } from '@/components/score-list'
-import { useLoadMore } from '@/hooks/use-load-more'
-import { api, nextPageOffset } from '@/lib/api'
+import { api, PAGE_SIZE } from '@/lib/api'
 
 export function ScoresPage() {
-  // 50 plays at a time: the next ones load near the end of the list.
-  const {
-    data,
-    isPending,
-    error,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-  } = useInfiniteQuery({
-    queryKey: ['scores'],
-    queryFn: ({ pageParam }) => api.topScores(pageParam),
-    initialPageParam: 0,
-    getNextPageParam: nextPageOffset,
+  const [page, setPage] = useState(0)
+  const { data, isPending, error } = useQuery({
+    queryKey: ['scores', page],
+    queryFn: () => api.topScores(page * PAGE_SIZE),
+    // The page stays shown while the next one loads.
+    placeholderData: keepPreviousData,
   })
-  const scores = data?.pages.flatMap((page) => page.items)
-  const sentinel = useLoadMore(
-    fetchNextPage,
-    hasNextPage && !isFetchingNextPage,
+  const pagination = data && (
+    <Pagination
+      page={page}
+      total={data.total}
+      onChange={(next) => {
+        setPage(next)
+        window.scrollTo({ top: 0 })
+      }}
+    />
   )
 
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-page">Top plays 2026</h1>
+        {pagination}
       </div>
 
       {error && <p className="text-error">{error.message}</p>}
@@ -38,11 +38,14 @@ export function ScoresPage() {
           ))}
         </div>
       )}
-      {scores && (
-        <ScoreList scores={scores} numbered emptyLabel="Aucune play trouvée." />
+      {data && (
+        <ScoreList
+          scores={data.items}
+          start={page * PAGE_SIZE + 1}
+          emptyLabel="Aucune play trouvée."
+        />
       )}
-      {isFetchingNextPage && <div className="skeleton h-24 w-full" />}
-      <div ref={sentinel} className="h-px" aria-hidden />
+      {pagination}
     </div>
   )
 }

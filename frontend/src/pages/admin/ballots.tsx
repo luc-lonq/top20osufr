@@ -1,14 +1,15 @@
 import { TrashIcon } from '@phosphor-icons/react'
 import {
-  useInfiniteQuery,
+  keepPreviousData,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
-import { useLoadMore } from '@/hooks/use-load-more'
-import { api, nextPageOffset } from '@/lib/api'
+import { Pagination } from '@/components/pagination'
+import { api, PAGE_SIZE } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -67,17 +68,13 @@ function ClearBallots({ total }: { total: number }) {
 
 export function BallotsAdmin() {
   const queryClient = useQueryClient()
-  // Oldest first, 50 at a time as the list scrolls.
-  const ballots = useInfiniteQuery({
-    queryKey: ['ballots'],
-    queryFn: ({ pageParam }) => api.ballots(pageParam),
-    initialPageParam: 0,
-    getNextPageParam: nextPageOffset,
+  const [page, setPage] = useState(0)
+  // Oldest first.
+  const ballots = useQuery({
+    queryKey: ['ballots', page],
+    queryFn: () => api.ballots(page * PAGE_SIZE),
+    placeholderData: keepPreviousData,
   })
-  const sentinel = useLoadMore(
-    ballots.fetchNextPage,
-    ballots.hasNextPage && !ballots.isFetchingNextPage,
-  )
   const setExcluded = useMutation({
     mutationFn: ({ id, excluded }: { id: number; excluded: boolean }) =>
       api.setBallotExcluded(id, excluded),
@@ -94,10 +91,19 @@ export function BallotsAdmin() {
   if (ballots.error) {
     return <p className="text-error">{ballots.error.message}</p>
   }
-  const list = ballots.data.pages.flatMap((page) => page.items)
-  const total = ballots.data.pages[0]?.total ?? 0
+  const { items: list, total } = ballots.data
+  const pagination = (
+    <Pagination
+      page={page}
+      total={total}
+      onChange={(next) => {
+        setPage(next)
+        window.scrollTo({ top: 0 })
+      }}
+    />
+  )
 
-  if (list.length === 0) {
+  if (total === 0) {
     return <p className="py-8 text-ink-3">Aucun bulletin pour l’instant.</p>
   }
 
@@ -109,6 +115,7 @@ export function BallotsAdmin() {
         </p>
         <ClearBallots total={total} />
       </div>
+      {pagination}
       <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {list.map((ballot) => (
           <li
@@ -173,10 +180,7 @@ export function BallotsAdmin() {
           </li>
         ))}
       </ol>
-      {ballots.isFetchingNextPage && (
-        <div className="skeleton mt-4 h-40 w-full" />
-      )}
-      <div ref={sentinel} className="h-px" aria-hidden />
+      {pagination}
     </div>
   )
 }

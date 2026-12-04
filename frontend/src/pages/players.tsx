@@ -1,36 +1,37 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Pagination } from '@/components/pagination'
 import { PlayerCard } from '@/components/player-card'
 import { SearchField } from '@/components/search-field'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { useLoadMore } from '@/hooks/use-load-more'
-import { api, nextPageOffset } from '@/lib/api'
+import { api, PAGE_SIZE } from '@/lib/api'
 
 export function PlayersPage() {
   const [votableOnly, setVotableOnly] = useState(false)
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
   const query = useDebouncedValue(search.trim())
-  // By pp, 50 at a time: the next page loads near the end of the list.
-  const {
-    data,
-    isPending,
-    error,
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-  } = useInfiniteQuery({
-    queryKey: ['players', 'page', votableOnly, query],
-    queryFn: ({ pageParam }) =>
-      api.players(pageParam, { votableOnly, search: query || undefined }),
-    // The last results stay shown while the next search loads.
+  // By pp.
+  const { data, isPending, error } = useQuery({
+    queryKey: ['players', 'page', votableOnly, query, page],
+    queryFn: () =>
+      api.players(page * PAGE_SIZE, {
+        votableOnly,
+        search: query || undefined,
+      }),
+    // The last results stay shown while the next ones load.
     placeholderData: keepPreviousData,
-    initialPageParam: 0,
-    getNextPageParam: nextPageOffset,
   })
-  const shown = data?.pages.flatMap((page) => page.items) ?? []
-  const sentinel = useLoadMore(
-    fetchNextPage,
-    hasNextPage && !isFetchingNextPage,
+  const shown = data?.items ?? []
+  const pagination = data && (
+    <Pagination
+      page={page}
+      total={data.total}
+      onChange={(next) => {
+        setPage(next)
+        window.scrollTo({ top: 0 })
+      }}
+    />
   )
 
   return (
@@ -42,7 +43,10 @@ export function PlayersPage() {
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <SearchField
           value={search}
-          onChange={setSearch}
+          onChange={(value) => {
+            setSearch(value)
+            setPage(0)
+          }}
           label="Chercher un joueur"
           placeholder="Chercher un joueur"
         />
@@ -52,10 +56,14 @@ export function PlayersPage() {
             role="switch"
             className="toggle toggle-sm toggle-primary"
             checked={votableOnly}
-            onChange={(event) => setVotableOnly(event.target.checked)}
+            onChange={(event) => {
+              setVotableOnly(event.target.checked)
+              setPage(0)
+            }}
           />
           Éligibles seulement
         </label>
+        <div className="ml-auto">{pagination}</div>
       </div>
 
       {error && <p className="text-error">{error.message}</p>}
@@ -69,15 +77,14 @@ export function PlayersPage() {
           <PlayerCard
             key={player.id}
             player={player}
-            position={player.position ?? index + 1}
+            position={player.position ?? page * PAGE_SIZE + index + 1}
           />
         ))}
       </div>
-      {isFetchingNextPage && <div className="skeleton h-60 w-full" />}
-      <div ref={sentinel} className="h-px" aria-hidden />
       {data && shown.length === 0 && (
         <p className="py-8 text-ink-3">Aucun joueur ne correspond.</p>
       )}
+      {pagination}
     </div>
   )
 }

@@ -1,17 +1,18 @@
 import { TrashIcon } from '@phosphor-icons/react'
 import {
-  useInfiniteQuery,
+  keepPreviousData,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { CountryFlag } from '@/components/country-flag'
+import { Pagination } from '@/components/pagination'
 import { PlayerAvatar } from '@/components/player-avatar'
-import { useLoadMore } from '@/hooks/use-load-more'
 import { useSyncStatus } from '@/hooks/use-sync-status'
-import { api, nextPageOffset, type Player } from '@/lib/api'
+import { api, PAGE_SIZE, type Player } from '@/lib/api'
 import { formatNumber, formatRank } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -20,16 +21,22 @@ const MIN_CANDIDATE_YEAR_PLAYCOUNT = 5000
 
 export function PlayersAdmin() {
   const queryClient = useQueryClient()
-  // By pp, 50 at a time as the table scrolls.
-  const players = useInfiniteQuery({
-    queryKey: ['players', 'admin'],
-    queryFn: ({ pageParam }) => api.players(pageParam),
-    initialPageParam: 0,
-    getNextPageParam: nextPageOffset,
+  const [page, setPage] = useState(0)
+  // By pp.
+  const players = useQuery({
+    queryKey: ['players', 'admin', page],
+    queryFn: () => api.players(page * PAGE_SIZE),
+    placeholderData: keepPreviousData,
   })
-  const sentinel = useLoadMore(
-    players.fetchNextPage,
-    players.hasNextPage && !players.isFetchingNextPage,
+  const pagination = players.data && (
+    <Pagination
+      page={page}
+      total={players.data.total}
+      onChange={(next) => {
+        setPage(next)
+        window.scrollTo({ top: 0 })
+      }}
+    />
   )
   const [user, setUser] = useState('')
   const [importCount, setImportCount] = useState(100)
@@ -137,7 +144,8 @@ export function PlayersAdmin() {
         </div>
       </div>
 
-      <div className="overflow-x-auto border-t border-rule-2">
+      <div className="space-y-4 overflow-x-auto border-t border-rule-2 pt-4">
+        {pagination}
         <div className="overflow-x-auto">
           <table className="table">
             <thead>
@@ -159,26 +167,17 @@ export function PlayersAdmin() {
                   </td>
                 </tr>
               )}
-              {players.data?.pages
-                .flatMap((page) => page.items)
-                .map((player) => (
-                  <PlayerAdminRow
-                    key={player.id}
-                    player={player}
-                    onChanged={invalidate}
-                  />
-                ))}
-              {players.isFetchingNextPage && (
-                <tr>
-                  <td colSpan={7}>
-                    <div className="skeleton h-8 w-full" />
-                  </td>
-                </tr>
-              )}
+              {players.data?.items.map((player) => (
+                <PlayerAdminRow
+                  key={player.id}
+                  player={player}
+                  onChanged={invalidate}
+                />
+              ))}
             </tbody>
           </table>
         </div>
-        <div ref={sentinel} className="h-px" aria-hidden />
+        {pagination}
       </div>
     </div>
   )

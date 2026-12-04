@@ -23,12 +23,13 @@ const RANKS: Record<string, { label: string; className: string }> = {
 export function ScoreList({
   scores,
   emptyLabel,
-  numbered = false,
+  start,
 }: {
   // Scores with a player show who set them (the all-players ranking).
   scores: (Score | TopScore)[]
   emptyLabel: string
-  numbered?: boolean
+  // Numbers the rows from this position.
+  start?: number
 }) {
   if (scores.length === 0) {
     return <p className="py-6 text-ink-3">{emptyLabel}</p>
@@ -40,7 +41,7 @@ export function ScoreList({
         <ScoreRow
           key={score.id}
           score={score}
-          position={numbered ? index + 1 : undefined}
+          position={start === undefined ? undefined : start + index}
         />
       ))}
     </ol>

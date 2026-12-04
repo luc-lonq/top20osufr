@@ -164,7 +164,10 @@ export interface Score {
   }
 }
 
-// One page of a long list, for infinite scroll.
+// Rows per page of the long lists.
+export const PAGE_SIZE = 50
+
+// One page of a long list.
 export interface Page<T> {
   items: T[]
   // Size of the whole list.
@@ -286,7 +289,10 @@ export const api = {
     offset: number,
     filters: { votableOnly?: boolean; search?: string; ids?: number[] } = {},
   ) => {
-    const params = new URLSearchParams({ offset: String(offset), limit: '50' })
+    const params = new URLSearchParams({
+      offset: String(offset),
+      limit: String(PAGE_SIZE),
+    })
     if (filters.votableOnly) params.set('votable', 'true')
     if (filters.search) params.set('q', filters.search)
     if (filters.ids) params.set('ids', filters.ids.join(','))
@@ -295,7 +301,7 @@ export const api = {
   player: (id: number) => request<Player>(`/players/${id}`),
   playerScores: (id: number) => request<PlayerScores>(`/players/${id}/scores`),
   topScores: (offset: number) =>
-    request<Page<TopScore>>(`/scores?offset=${offset}&limit=50`),
+    request<Page<TopScore>>(`/scores?offset=${offset}&limit=${PAGE_SIZE}`),
   syncStatus: () => request<SyncStatus>('/players/sync-status'),
   // Admin: freeze now or unfreeze, or move the freeze date (null: none).
   updateFreeze: (update: { frozen?: boolean; freezeAt?: string | null }) =>
@@ -324,7 +330,9 @@ export const api = {
   submitBallot: (entries: BallotEntry[]) =>
     send<Ballot>('PUT', '/votes/me', { entries }),
   ballots: (offset: number) =>
-    request<Page<AdminBallot>>(`/votes/ballots?offset=${offset}&limit=50`),
+    request<Page<AdminBallot>>(
+      `/votes/ballots?offset=${offset}&limit=${PAGE_SIZE}`,
+    ),
   // The French players' visible badges.
   badges: () => request<AdminBadge[]>('/badges'),
   adminBadges: () => request<AdminBadge[]>('/badges/admin'),
