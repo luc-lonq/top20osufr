@@ -30,7 +30,7 @@ The rules live in [`backend/src/common/vote-rules.ts`](backend/src/common/vote-r
 | -------- | ------------------------------------------------------------ |
 | Backend  | NestJS 11, TypeORM, PostgreSQL 17, osu! API v2               |
 | Frontend | React 19, Vite, TanStack Query, Tailwind CSS 4 + daisyUI 5   |
-| Serving  | Docker Compose; Caddy serves the app and proxies `/api`      |
+| Serving  | Docker Compose; Caddy serves the app and proxies `/api`, behind the server's Caddy (HTTPS) |
 
 ```
 backend/src/
@@ -79,7 +79,7 @@ Set in `.env` (see [`.env.example`](.env.example)):
 | `LEGACY_DB_PATH`               | Last year's SQLite export (default `database.sqlite`)          |
 | `OSU_API_REQUESTS_PER_MINUTE`, `OSU_API_BURST` | osu! API budget (default 30/min, bursts of 5)  |
 | `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Postgres (default `osufr` for all three in dev)           |
-| `DOMAIN`, `WEB_PORT`           | Production only, see [DEPLOY.md](DEPLOY.md)                    |
+| `DOMAIN`, `WEB_PORT`           | Production only (`docker-compose.prod.yml`)                    |
 
 ## Tests and checks
 
@@ -95,5 +95,6 @@ npm run build             # type-check + build
 ```
 
 GitHub Actions runs all of these on every push to `main` and every pull
-request, then deploys `main` to the server
-([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+request, then deploys `main` to the server over SSH
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml),
+[`scripts/deploy.sh`](scripts/deploy.sh)).

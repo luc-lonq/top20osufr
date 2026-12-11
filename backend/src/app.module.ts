@@ -16,7 +16,7 @@ import { VotesModule } from './votes/votes.module';
       password: process.env.DB_PASSWORD ?? 'osufr',
       database: process.env.DB_NAME ?? 'osufr',
       autoLoadEntities: true,
-      // Tables follow the entities at start: DEPLOY.md backs up first.
+      // Tables follow the entities at start: scripts/deploy.sh backs up first.
       // shortcut: a renamed field drops its column, add migrations if the schema keeps changing.
       synchronize: true,
     }),

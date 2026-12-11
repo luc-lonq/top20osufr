@@ -1,4 +1,4 @@
-# Plain HTTP: the server's nginx in front holds the domain and HTTPS.
+# Plain HTTP: the server's Caddy in front holds the domain and HTTPS.
 :80 {
 	encode zstd gzip
 

@@ -9,7 +9,7 @@ on:
 
 jobs:
   backend:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
@@ -21,15 +21,13 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      # Without the script's --fix: report, don't rewrite.
       - run: npx eslint "src/**/*.ts"
-      # The build skips the tests' types: check them all.
       - run: npx tsc --noEmit
       - run: npm test
       - run: npm run build
 
   frontend:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
@@ -42,56 +40,43 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      # Type-checks, then builds.
       - run: npm run build
 
-  # Runs DEPLOY.md's update in the server's clone, which holds .env and
-  # last year's export. Only for main: a pull request is tested, never deployed.
+  # Runs scripts/deploy.sh over SSH in the server's clone
   deploy:
     needs: [backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: self-hosted
-    # One deploy at a time, none cancelled halfway.
+    runs-on: ubuntu-latest
     concurrency:
       group: deploy
       cancel-in-progress: false
-    defaults:
-      run:
-        working-directory: ${{ vars.APP_DIR }}
-    env:
-      COMPOSE: docker compose -f docker-compose.prod.yml
     steps:
-      - name: Check the app's folder is set
-        working-directory: .
+      - uses: actions/checkout@v5
+      - name: Check the deploy settings are set
         run: |
-          if [ -z "${{ vars.APP_DIR }}" ]; then
-            echo "::error::Set the APP_DIR repository variable to the server's clone"
-            exit 1
-          fi
-      - name: Back up the database
-        run: |
-          if [ -n "$($COMPOSE ps -q db)" ]; then
-            mkdir -p backups
-            $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
-              > "backups/$(date +%F-%H%M%S).sql"
-            # The 10 latest are enough.
-            ls -1t backups/*.sql | tail -n +11 | xargs -r rm --
-          fi
-      - name: Update the code to the tested commit
-        run: |
-          git fetch origin main
-          git merge --ff-only ${{ github.sha }}
-      - name: Rebuild and restart
-        run: |
-          $COMPOSE up -d --build
-          docker image prune -f
-      - name: Check the API answers
-        run: |
-          for i in $(seq 30); do
-            if $COMPOSE exec -T backend wget -qO- http://localhost:3000/api/votes/status; then
-              exit 0
+          for name in VPS_HOST VPS_USER APP_DIR; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set the $name repository variable"
+              exit 1
             fi
-            sleep 2
           done
-          $COMPOSE logs --tail 50 backend
-          exit 1
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          APP_DIR: ${{ vars.APP_DIR }}
+      - name: Set up the SSH key
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+      - name: Deploy
+        run: |
+          ssh "$VPS_USER@$VPS_HOST" "APP_DIR='$APP_DIR' SHA='$GITHUB_SHA' bash -s" < scripts/deploy.sh
+        env:
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          VPS_USER: ${{ vars.VPS_USER }}
+          APP_DIR: ${{ vars.APP_DIR }}
