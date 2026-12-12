@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import fr from 'apexcharts/dist/locales/fr.json'
 import { useTheme } from 'next-themes'
 import { lazy, Suspense, useState } from 'react'
-import { api, type OsuApiUsageBucket, type OsuPriority } from '@/lib/api'
+import { api, type OsuPriority } from '@/lib/api'
 import { formatDuration, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -105,8 +105,6 @@ function UsageChart({
         0,
       ),
     }))
-  const sum = (key: keyof Omit<OsuApiUsageBucket, 'time' | 'priority'>) =>
-    formatNumber(buckets.reduce((total, row) => total + row[key], 0))
 
   return (
     <div className="well p-4">
