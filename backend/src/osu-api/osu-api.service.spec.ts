@@ -1,3 +1,5 @@
+import type { Repository } from 'typeorm';
+import type { OsuApiRequest } from './osu-api-request.entity';
 import {
   MAX_BURST,
   OsuApiService,
@@ -14,11 +16,15 @@ const tokenBody = { access_token: 'token', expires_in: 86400, token_type: 'x' };
 describe('OsuApiService', () => {
   let service: OsuApiService;
   let fetchMock: jest.SpyInstance;
+  let saveRequest: jest.Mock;
 
   beforeEach(() => {
     process.env.OSU_CLIENT_ID = '1';
     process.env.OSU_CLIENT_SECRET = 'secret';
-    service = new OsuApiService();
+    saveRequest = jest.fn().mockResolvedValue({});
+    service = new OsuApiService({
+      insert: saveRequest,
+    } as unknown as Repository<OsuApiRequest>);
     fetchMock = jest.spyOn(global, 'fetch');
   });
 
@@ -47,6 +53,13 @@ describe('OsuApiService', () => {
     const scores = await service.getUserScores(1, 'best');
     expect(scores).toEqual([{ id: 1 }]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
+    // Every request saved, the retry too.
+    const scoresPath = '/api/v2/users/1/scores/best?mode=osu&limit=100';
+    expect(saveRequest.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+      { priority: 'auth', method: 'POST', path: '/oauth/token', status: 200 },
+      { priority: 'plays', method: 'GET', path: scoresPath, status: 429 },
+      { priority: 'plays', method: 'GET', path: scoresPath, status: 200 },
+    ]);
   });
 
   it('fails every request without calling osu! during a long rate limit', async () => {

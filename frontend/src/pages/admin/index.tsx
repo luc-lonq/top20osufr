@@ -1,6 +1,7 @@
 import { useSession } from '@/hooks/use-session'
 import { BadgesAdmin } from './badges'
 import { BallotsAdmin } from './ballots'
+import { OsuApiAdmin } from './osu-api'
 import { PlayersAdmin } from './players'
 import { ResultsAdmin } from './results'
 import { FreezeSwitch, ScheduleAdmin, VoteSwitch } from './schedule'
@@ -64,6 +65,16 @@ export function AdminPage() {
         />
         <div role="tabpanel" className="tab-content pt-6">
           <BadgesAdmin />
+        </div>
+        <input
+          type="radio"
+          name="admin-tabs"
+          role="tab"
+          className="tab"
+          aria-label="API osu!"
+        />
+        <div role="tabpanel" className="tab-content pt-6">
+          <OsuApiAdmin />
         </div>
       </div>
     </div>

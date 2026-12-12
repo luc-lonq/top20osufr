@@ -34,6 +34,17 @@ export function formatDate(iso: string): string {
   })
 }
 
+export function formatDuration(minutes: number): string {
+  return [
+    [Math.floor(minutes / 1440), 'j'],
+    [Math.floor((minutes % 1440) / 60), 'h'],
+    [minutes % 60, 'min'],
+  ]
+    .filter(([value]) => value !== 0)
+    .map(([value, unit]) => `${value}${unit}`)
+    .join(' ')
+}
+
 // "1er", "2e", "20e".
 export function formatPlace(place: number): string {
   return place === 1 ? '1er' : `${place}e`

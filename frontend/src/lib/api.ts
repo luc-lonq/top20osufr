@@ -236,6 +236,28 @@ export interface Results {
   results: Result[]
 }
 
+// The backend's osu! request queues, plus 'login' (sign-ins, not queued).
+export type OsuPriority = 'auth' | 'players' | 'plays' | 'starRatings' | 'login'
+
+// Requests of one type sent to the osu! API during one bucket of time.
+export interface OsuApiUsageBucket {
+  time: string
+  priority: OsuPriority
+  requests: number
+  rateLimited: number
+  failed: number
+}
+
+// One request the backend sent to the osu! API.
+export interface OsuApiRequest {
+  id: number
+  at: string
+  priority: OsuPriority
+  method: string
+  path: string
+  status: number
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -341,4 +363,16 @@ export const api = {
   setBallotExcluded: (id: number, excluded: boolean) =>
     send<Ballot>('PATCH', `/votes/ballots/${id}`, { excluded }),
   results: () => request<Results>('/votes/results'),
+  // Admin: osu! API requests since `since`, in buckets of `bucket` minutes;
+  // buckets and types without requests are left out.
+  osuApiUsage: (since: string, bucket: number) =>
+    request<OsuApiUsageBucket[]>(
+      `/osu-api/usage?${new URLSearchParams({ since, bucket: String(bucket) })}`,
+    ),
+  // Admin: the osu! API requests sent from `from` to `to` (excluded), the
+  // first 1000.
+  osuApiRequests: (from: string, to: string) =>
+    request<Page<OsuApiRequest>>(
+      `/osu-api/requests?${new URLSearchParams({ from, to })}`,
+    ),
 }

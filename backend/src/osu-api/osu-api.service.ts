@@ -1,4 +1,13 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+  OnModuleDestroy,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { And, LessThan, MoreThanOrEqual, Repository } from 'typeorm';
+import { OsuApiRequest } from './osu-api-request.entity';
 
 const OSU_BASE_URL = 'https://osu.ppy.sh';
 // Selects the current score format (ended_at, mods as objects, ...).
@@ -17,6 +26,10 @@ const MAX_RETRIES = 4;
 // fail requests right away instead of leaving them hanging, and without
 // calling osu! until the pause is over.
 const MAX_RETRY_WAIT_MS = 60_000;
+// How long the requests sent stay listed on the admin page.
+const REQUEST_HISTORY_DAYS = 30;
+// Most requests the admin page lists at once.
+const MAX_LISTED_REQUESTS = 1000;
 
 interface OsuTokenResponse {
   access_token: string;
@@ -120,6 +133,17 @@ export type OsuUserCompact = Pick<
   'id' | 'username' | 'country_code' | 'avatar_url'
 >;
 
+// Requests of one priority during one bucket of the admin page's charts.
+export interface OsuApiUsageBucket {
+  time: Date;
+  priority: OsuPriority;
+  requests: number;
+  // Answered 429.
+  rateLimited: number;
+  // Network errors and error statuses other than 404 and 429.
+  failed: number;
+}
+
 export interface OsuRankingEntry {
   pp: number;
   global_rank: number | null;
@@ -127,7 +151,7 @@ export interface OsuRankingEntry {
 }
 
 @Injectable()
-export class OsuApiService {
+export class OsuApiService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(OsuApiService.name);
   private token: string | null = null;
   private tokenExpiresAt = 0;
@@ -141,6 +165,65 @@ export class OsuApiService {
   // One queue per priority, in PRIORITIES order.
   private readonly queues: QueuedRequest[][] = PRIORITIES.map(() => []);
   private drainTimer?: NodeJS.Timeout;
+  private pruneTimer?: NodeJS.Timeout;
+
+  constructor(
+    @InjectRepository(OsuApiRequest)
+    private readonly requests: Repository<OsuApiRequest>,
+  ) {}
+
+  // Forgets the requests older than REQUEST_HISTORY_DAYS, every hour.
+  onApplicationBootstrap(): void {
+    this.pruneTimer = setInterval(() => this.pruneRequests(), 3600_000);
+    this.pruneTimer.unref();
+    this.pruneRequests();
+  }
+
+  onModuleDestroy(): void {
+    clearInterval(this.pruneTimer);
+  }
+
+  private pruneRequests(): void {
+    const before = new Date(Date.now() - REQUEST_HISTORY_DAYS * 24 * 3600_000);
+    this.requests
+      .delete({ at: LessThan(before) })
+      .catch((error: Error) =>
+        this.logger.warn(`Could not prune osu! requests: ${error.message}`),
+      );
+  }
+
+  // The requests sent from `from` to `to` (excluded), oldest first, at most
+  // MAX_LISTED_REQUESTS.
+  async getRequests(
+    from: Date,
+    to: Date,
+  ): Promise<{ items: OsuApiRequest[]; total: number }> {
+    const [items, total] = await this.requests.findAndCount({
+      where: { at: And(MoreThanOrEqual(from), LessThan(to)) },
+      order: { at: 'ASC', id: 'ASC' },
+      take: MAX_LISTED_REQUESTS,
+    });
+    return { items, total };
+  }
+
+  // Request counts per priority since `since`, summed in buckets of
+  // `bucketMinutes` (aligned on the clock: whole hours, quarter hours...).
+  getUsage(since: Date, bucketMinutes: number): Promise<OsuApiUsageBucket[]> {
+    return this.requests.query<OsuApiUsageBucket[]>(
+      `SELECT date_bin($2 * interval '1 minute', at, '2000-01-01Z') AS "time",
+              priority,
+              count(*)::int AS requests,
+              count(*) FILTER (WHERE status = 429)::int AS "rateLimited",
+              count(*) FILTER (
+                WHERE status = 0 OR (status >= 400 AND status NOT IN (404, 429))
+              )::int AS failed
+       FROM osu_api_request
+       WHERE at >= $1
+       GROUP BY 1, 2
+       ORDER BY 1`,
+      [since, bucketMinutes],
+    );
+  }
 
   getToken(): Promise<string> {
     if (this.token && Date.now() < this.tokenExpiresAt) {
@@ -309,18 +392,46 @@ export class OsuApiService {
     // A login is one request per person, who is waiting on the page: never
     // queued behind a sync, which would stall the rush when the vote opens.
     if (priority === 'login') {
-      return fetch(url, init);
+      return this.send(url, init, priority);
     }
     const path = url.slice(OSU_BASE_URL.length);
     for (let attempt = 0; ; attempt++) {
       await this.acquire(priority);
-      const response = await fetch(url, init);
+      const response = await this.send(url, init, priority);
       if (response.status !== 429 || attempt >= MAX_RETRIES) {
         return response;
       }
       const retryAfter = Number(response.headers.get('retry-after'));
       const delayMs = retryAfter > 0 ? retryAfter * 1000 : 1000 * 2 ** attempt;
       this.pause(delayMs, path);
+    }
+  }
+
+  // Every request to osu! goes through here, to be saved for the admin
+  // page.
+  private async send(
+    url: string,
+    init: RequestInit,
+    priority: OsuPriority,
+  ): Promise<Response> {
+    // 0: no answer (network error).
+    let status = 0;
+    try {
+      const response = await fetch(url, init);
+      status = response.status;
+      return response;
+    } finally {
+      // Not awaited: saving must never slow down or fail the request.
+      this.requests
+        .insert({
+          priority,
+          method: init.method ?? 'GET',
+          path: url.slice(OSU_BASE_URL.length),
+          status,
+        })
+        .catch((error: Error) =>
+          this.logger.warn(`Could not save an osu! request: ${error.message}`),
+        );
     }
   }
 
