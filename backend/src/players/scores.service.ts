@@ -36,6 +36,9 @@ const STAR_RATING_MODS = new Set([
   'WD',
 ]);
 
+// osu! updates last_visit with some delay.
+const LAST_VISIT_MARGIN_MS = 10 * 60 * 1000;
+
 // The players' pinned and top pp plays of the vote year, fetched from osu!
 // and stored, with the star rating of their mods.
 @Injectable()
@@ -134,10 +137,13 @@ export class ScoresService {
     this.topScores = undefined;
   }
 
-  syncScores(id: number): Promise<PlayerScoresDto> {
+  // `full` fetches the plays even if they cannot have changed.
+  syncScores(id: number, full = false): Promise<PlayerScoresDto> {
     let sync = this.scoreSyncs.get(id);
     if (!sync) {
-      sync = this.fetchScores(id).finally(() => this.scoreSyncs.delete(id));
+      sync = this.fetchScores(id, full).finally(() =>
+        this.scoreSyncs.delete(id),
+      );
       this.scoreSyncs.set(id, sync);
     }
     return sync;
@@ -146,14 +152,31 @@ export class ScoresService {
   // Plays are stored right away, with the star ratings already known. The
   // others start as the map's nomod rating and are fixed in the background,
   // once every queued plays request has gone out.
-  private async fetchScores(id: number): Promise<PlayerScoresDto> {
+  private async fetchScores(
+    id: number,
+    full: boolean,
+  ): Promise<PlayerScoresDto> {
+    const [player, row] = await Promise.all([
+      this.playersRepository.findOneBy({ id }),
+      this.scoresRepository.findOneBy({ playerId: id }),
+    ]);
+    const { keepPinned, keepBest } =
+      !full && player && row
+        ? await this.unchangedPlays(player, row)
+        : { keepPinned: false, keepBest: false };
+    if (row && keepPinned && keepBest) {
+      return { pinned: row.pinned, best: row.best };
+    }
+    const syncedAt = new Date();
     const [pinned, best] = (
       await Promise.all([
-        this.osuApi.getUserScores(id, 'pinned'),
-        this.osuApi.getUserScores(id, 'best'),
+        keepPinned ? [] : this.osuApi.getUserScores(id, 'pinned'),
+        keepBest ? [] : this.osuApi.getUserScores(id, 'best'),
       ])
     ).map((plays) => plays.filter(isFromVoteYear));
-    const known = await this.knownStarRatings([...pinned, ...best]);
+    const known = await this.knownStarRatings(
+      [...pinned, ...best].map(scoreStarRatingKey),
+    );
     const toDtos = (plays: OsuScore[]) =>
       plays.map((score) =>
         toScoreDto(
@@ -162,11 +185,17 @@ export class ScoresService {
             score.beatmap.difficulty_rating,
         ),
       );
-    const scores = { pinned: toDtos(pinned), best: toDtos(best) };
+    const scores = {
+      pinned: row && keepPinned ? row.pinned : toDtos(pinned),
+      best: row && keepBest ? row.best : toDtos(best),
+    };
     await this.scoresRepository.save({
       playerId: id,
       ...scores,
-      syncedAt: new Date(),
+      syncedAt: row && keepPinned ? row.syncedAt : syncedAt,
+      // A restricted player has no plays in the API: fetch them all again
+      // once unrestricted.
+      playCount: player && !player.isRestricted ? player.playCount : null,
     });
     this.topScores = undefined;
     const missing = [...pinned, ...best].filter((score) => {
@@ -179,16 +208,40 @@ export class ScoresService {
     return scores;
   }
 
-  // Stored star ratings of the plays' maps and mods, by key.
+  // Which stored plays cannot have changed since they were fetched: no new
+  // best play without playing, no new pin without coming online.
+  private async unchangedPlays(
+    player: Player,
+    row: PlayerScores,
+  ): Promise<{ keepPinned: boolean; keepBest: boolean }> {
+    if (player.isRestricted || row.playCount === null) {
+      return { keepPinned: false, keepBest: false };
+    }
+    // A star rating that could not be fetched is only retried with its play.
+    const isRated = async (plays: ScoreDto[]) => {
+      const keys = plays
+        .map((play) => starRatingKey(play.beatmap.id, play.mods))
+        .filter((key) => key !== null);
+      const known = await this.knownStarRatings(keys);
+      return keys.every((key) => known.has(key));
+    };
+    const offlineSince =
+      player.lastVisit && player.lastVisit.getTime() + LAST_VISIT_MARGIN_MS;
+    return {
+      keepPinned:
+        offlineSince !== null &&
+        offlineSince < row.syncedAt.getTime() &&
+        (await isRated(row.pinned)),
+      keepBest: player.playCount === row.playCount && (await isRated(row.best)),
+    };
+  }
+
+  // Stored star ratings by key (null: the mods don't change it).
   private async knownStarRatings(
-    scores: OsuScore[],
+    starRatingKeys: (string | null)[],
   ): Promise<Map<string, number>> {
     const keys = [
-      ...new Set(
-        scores
-          .map(scoreStarRatingKey)
-          .filter((key): key is string => key !== null),
-      ),
+      ...new Set(starRatingKeys.filter((key): key is string => key !== null)),
     ];
     if (keys.length === 0) {
       return new Map();

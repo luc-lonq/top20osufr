@@ -15,6 +15,10 @@ export class PlayerScores {
   @Column({ type: 'jsonb' })
   best: ScoreDto[];
 
+  // When the pinned plays were last fetched.
   @Column({ type: 'timestamptz' })
   syncedAt: Date;
+
+  @Column({ type: 'int', nullable: true })
+  playCount: number | null;
 }

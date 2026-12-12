@@ -40,6 +40,10 @@ export class Player {
   @Column({ default: 0 })
   playCount: number;
 
+  // Last time seen online on osu!, null when the player hides it.
+  @Column({ type: 'timestamptz', nullable: true })
+  lastVisit: Date | null;
+
   // Profile badges (tournament wins) awarded during the vote year.
   @Column({ type: 'jsonb', default: [] })
   badges: PlayerBadge[];

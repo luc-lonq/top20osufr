@@ -112,10 +112,6 @@ function UsageChart({
     <div className="well p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="font-bold">{title}</h2>
-        <p className="text-sm text-ink-3">
-          {sum('requests')} requêtes · {sum('rateLimited')} en 429 ·{' '}
-          {sum('failed')} en échec
-        </p>
       </div>
       <p className="text-xs text-ink-3">
         Range : {formatDuration(bucket)} - Un clic sur le graph affiche les

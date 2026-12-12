@@ -146,7 +146,7 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
         return;
       }
       this.logger.log('Freezing the osu! data for the vote: final sync');
-      if (!(await this.runSync())) {
+      if (!(await this.runSync(true))) {
         // Rate limited: not frozen yet, the next tick runs the final sync
         // again (nothing else syncs meanwhile).
         this.logger.warn('Final sync incomplete, retrying at the next tick');
@@ -174,13 +174,14 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.syncing;
   }
 
-  // False when osu! rate limited it: not done, to run again.
-  private async runSync(): Promise<boolean> {
+  // False when osu! rate limited it: not done, to run again. `full` fetches
+  // the plays of every player, even those who cannot have new ones.
+  private async runSync(full = false): Promise<boolean> {
     const players = await this.playersRepository.find();
     if (players.length === 0) {
       return true;
     }
-    if (!(await this.syncPlayers(players, true))) {
+    if (!(await this.syncPlayers(players, true, full))) {
       return false;
     }
     try {
@@ -216,6 +217,7 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private async syncPlayers(
     players: Player[],
     refreshProfiles: boolean,
+    full = false,
   ): Promise<boolean> {
     const started = Date.now();
     let failed = 0;
@@ -250,7 +252,9 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
       toSync = await forEach(players, (player) => this.players.refresh(player));
     }
     if (!rateLimited) {
-      await forEach(toSync, (player) => this.scores.syncScores(player.id));
+      await forEach(toSync, (player) =>
+        this.scores.syncScores(player.id, full),
+      );
     }
     if (rateLimited) {
       this.logger.warn(`Sync stopped: ${rateLimited.message}`);

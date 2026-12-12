@@ -265,6 +265,82 @@ describe('Players module', () => {
     expect(top[0].player).toMatchObject({ id: 1 });
   });
 
+  describe('skips the plays that cannot have changed', () => {
+    const hoursAgo = (hours: number) =>
+      new Date(Date.now() - hours * 3_600_000).toISOString();
+    const profile = (playCount: number, lastVisit: string | null): OsuUser => {
+      const user = osuUser(6_000);
+      return {
+        ...user,
+        last_visit: lastVisit,
+        statistics: { ...user.statistics, play_count: playCount },
+      };
+    };
+    // The types of plays fetched by a sync that finds this profile.
+    const fetchedWith = async (user: OsuUser) => {
+      osuApi.getUser.mockResolvedValue(user);
+      osuApi.getUserScores.mockClear();
+      await sync.syncAll();
+      return osuApi.getUserScores.mock.calls.map((call: unknown[]) => call[1]);
+    };
+
+    beforeEach(async () => {
+      osuApi.getUser.mockResolvedValue(profile(100, hoursAgo(10)));
+      osuApi.getUserScores.mockResolvedValue([
+        osuScore(1, 500, '2026-02-01T10:00:00Z'),
+      ]);
+      await players.addPlayer('1');
+      await scores.getScores(1);
+    });
+
+    it('fetches nothing for a player who was not online', async () => {
+      expect(await fetchedWith(profile(100, hoursAgo(10)))).toEqual([]);
+      expect((await scores.getScores(1)).best).toHaveLength(1);
+    });
+
+    it('fetches only the pins of a player online without playing', async () => {
+      expect(await fetchedWith(profile(100, hoursAgo(0)))).toEqual(['pinned']);
+      expect((await scores.getScores(1)).best).toHaveLength(1);
+    });
+
+    it('fetches the pins of a player who hides their last visit', async () => {
+      expect(await fetchedWith(profile(100, null))).toEqual(['pinned']);
+    });
+
+    it('fetches the best plays once the playcount changes', async () => {
+      expect(await fetchedWith(profile(101, hoursAgo(10)))).toEqual(['best']);
+      expect(await fetchedWith(profile(101, hoursAgo(10)))).toEqual([]);
+    });
+
+    it('fetches the best plays again when the last fetch failed', async () => {
+      osuApi.getUserScores.mockRejectedValueOnce(new Error('osu! down'));
+      await fetchedWith(profile(101, hoursAgo(10)));
+      expect(await fetchedWith(profile(101, hoursAgo(10)))).toEqual(['best']);
+    });
+
+    it('fetches a play again while its star rating is missing', async () => {
+      scoreRows.get(1)!.best[0].mods = ['DT'];
+      expect(await fetchedWith(profile(100, hoursAgo(10)))).toEqual(['best']);
+    });
+
+    it('fetches everything for a restricted player, then once back', async () => {
+      stored!.isRestricted = true;
+      const restricted = { ...profile(100, hoursAgo(10)), is_restricted: true };
+      expect(await fetchedWith(restricted)).toEqual(['pinned', 'best']);
+      expect(await fetchedWith(profile(100, hoursAgo(10)))).toEqual([
+        'pinned',
+        'best',
+      ]);
+    });
+
+    it('fetches everything at the final sync', async () => {
+      osuApi.getUser.mockResolvedValue(profile(100, hoursAgo(10)));
+      osuApi.getUserScores.mockClear();
+      await sync.freeze();
+      expect(osuApi.getUserScores).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('serves the top plays a page at a time', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
     osuApi.getUserScores.mockImplementation((_id: number, type: string) =>

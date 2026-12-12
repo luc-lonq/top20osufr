@@ -67,6 +67,8 @@ export interface OsuUser {
   cover?: { url: string | null };
   cover_url?: string | null;
   is_restricted?: boolean;
+  // null when the player hides their online presence.
+  last_visit?: string | null;
   badges?: OsuBadge[];
   monthly_playcounts?: { start_date: string; count: number }[];
   statistics: {

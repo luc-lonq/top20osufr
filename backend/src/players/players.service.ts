@@ -269,6 +269,7 @@ export class PlayersService {
       countryRank: osuUser.statistics.country_rank,
       pp: osuUser.statistics.pp,
       playCount: osuUser.statistics.play_count,
+      lastVisit: osuUser.last_visit ? new Date(osuUser.last_visit) : null,
       yearPlayCount: (osuUser.monthly_playcounts ?? [])
         .filter((month) => month.start_date.startsWith(`${VOTE_YEAR}-`))
         .reduce((sum, month) => sum + month.count, 0),
