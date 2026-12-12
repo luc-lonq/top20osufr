@@ -2,6 +2,8 @@
 # Runs on the server, piped over SSH by the deploy job of ci.yml.
 # Needs APP_DIR (the server's clone) and SHA (the tested commit).
 set -euo pipefail
+
+{
 cd "$APP_DIR"
 COMPOSE="docker compose -f docker-compose.prod.yml"
 
@@ -31,3 +33,4 @@ for i in $(seq 30); do
 done
 $COMPOSE logs --tail 50 backend
 exit 1
+}
