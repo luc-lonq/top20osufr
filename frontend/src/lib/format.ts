@@ -1,7 +1,5 @@
 const numberFormat = new Intl.NumberFormat('fr-FR')
 
-// Chivo has no narrow no-break space (U+202F), the fr-FR group separator:
-// use a regular no-break space so thousands stay apart.
 export function formatNumber(value: number): string {
   return numberFormat.format(Math.round(value)).replace(/\u202f/g, '\u00a0')
 }
@@ -16,7 +14,6 @@ export function formatAccuracy(accuracy: number): string {
 
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('fr-FR', {
-    // French time, like the dates the admins set.
     timeZone: 'Europe/Paris',
     day: 'numeric',
     month: 'long',
@@ -45,25 +42,16 @@ export function formatDuration(minutes: number): string {
     .join(' ')
 }
 
-// "1er", "2e", "20e".
-export function formatPlace(place: number): string {
-  return place === 1 ? '1er' : `${place}e`
-}
-
-// A final place, shared when it is a range: "1er", "13e-16e".
 export function formatPlacement([from, to]: [number, number]): string {
-  return from === to ? formatPlace(from) : `${from}e-${to}e`
+  return from === to ? `#${from}` : `#${from}-${to}`
 }
 
 const regionNames = new Intl.DisplayNames(['fr'], { type: 'region' })
 
-// Where a player outside mainland France plays from, in French
-// ("Réunion", "Guadeloupe", "Belgique"...); null for France.
 export function territoryName(countryCode: string): string | null {
   const code = countryCode.toUpperCase()
   if (code === 'FR') {
     return null
   }
-  // Without the article: "(Réunion)", not "(La Réunion)".
   return (regionNames.of(code) ?? code).replace(/^(La |Le |Les |L’|L')/, '')
 }

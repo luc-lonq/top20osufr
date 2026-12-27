@@ -3,18 +3,18 @@ import { useEffect } from 'react'
 import { PAGE_SIZE } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
-// Page buttons for a list of `total` rows; `page` counts from 0.
 export function Pagination({
   page,
   total,
   onChange,
+  label = 'Pages',
 }: {
   page: number
   total: number
   onChange: (page: number) => void
+  label?: string
 }) {
   const count = Math.ceil(total / PAGE_SIZE)
-  // Rows deleted meanwhile: back to the last page that still exists.
   useEffect(() => {
     if (count > 0 && page >= count) {
       onChange(count - 1)
@@ -26,7 +26,7 @@ export function Pagination({
   }
   return (
     <nav
-      aria-label="Pages"
+      aria-label={label}
       className="flex items-center justify-center gap-1 tabular-nums"
     >
       <button
@@ -68,15 +68,12 @@ export function Pagination({
   )
 }
 
-// The first page, the last, the current one and its neighbours; null
-// where pages are left out.
 function pageNumbers(page: number, count: number): (number | null)[] {
   const shown = [0, page - 1, page, page + 1, count - 1]
     .filter((p, i, all) => p >= 0 && p < count && all.indexOf(p) === i)
     .sort((a, b) => a - b)
   return shown.flatMap((p, i) => {
     const step = i === 0 ? 1 : p - shown[i - 1]
-    // A single page left out is shown rather than "…".
     return step === 1 ? [p] : step === 2 ? [p - 1, p] : [null, p]
   })
 }

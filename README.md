@@ -47,6 +47,13 @@ frontend/src/
   hooks/, lib/  data hooks, API client, formatting, Paris time
 ```
 
+Fonts (Clash Display, Satoshi) are loaded from Fontshare in
+`frontend/index.html`.
+
+To add a badge before osu! grants it: put the image in
+`frontend/src/assets/manual-badges/` and add an entry in
+`frontend/src/lib/manual-badges.ts`.
+
 ## Run it locally
 
 You need Docker and an osu! OAuth application

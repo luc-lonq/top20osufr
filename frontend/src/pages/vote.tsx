@@ -1,7 +1,6 @@
 import {
   DndContext,
   DragOverlay,
-  KeyboardSensor,
   MouseSensor,
   TouchSensor,
   pointerWithin,
@@ -14,65 +13,63 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { DotsSixVerticalIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { PlusIcon, XIcon } from '@phosphor-icons/react'
 import {
-  useInfiniteQuery,
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { toast } from 'sonner'
+import { Pagination } from '@/components/pagination'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { useLoadMore } from '@/hooks/use-load-more'
 import { useRefetchAt } from '@/hooks/use-refetch-at'
 import { useSession } from '@/hooks/use-session'
 import {
   api,
   LOGIN_URL,
-  nextPageOffset,
+  PAGE_SIZE,
   type Ballot,
   type BallotEntry,
   type Player,
   type PointTier,
 } from '@/lib/api'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatNumber } from '@/lib/format'
+import { tierColor } from '@/lib/tier-color'
 import { cn } from '@/lib/utils'
 
-// Player ids placed in each tier, keyed by tier points.
-type Placements = Record<number, number[]>
+type Placements = Record<number, (number | null)[]>
 
-const POOL_ID = 'pool'
 const tierDropId = (points: number) => `tier:${points}`
 const PLACED_PREFIX = 'placed:'
-// Wait after the last move before saving, so a quick series of moves is
-// saved once.
+const SLOT_PREFIX = 'slot:'
 const SAVE_DELAY_MS = 600
 
-// A ballot's placements, comparable whatever the order within a tier.
 const ballotKey = (entries: BallotEntry[]) =>
   entries
     .map((entry) => `${entry.playerId}:${entry.points}`)
     .sort()
     .join(',')
 
-// A placed player, as a drop target.
+interface PlaceOption {
+  place: number
+  points: number
+  playerId: number | undefined
+  name: string | null
+}
+
 interface PlacedData {
   playerId: number
   points: number
 }
 
-// Where a dragged player comes from: the pool or a tier (its points).
 interface DragData {
   playerId: number
-  from: number | typeof POOL_ID
+  from: number
 }
 
-// Pointer position first (precise with big drop zones), falls back to
-// rectangle overlap for keyboard dragging.
-// A placed player under the pointer wins over the tier around it, so a
-// drop on a player targets that player. The dragged player is ignored.
 const collisionDetection: CollisionDetection = (args) => {
   const self = `${PLACED_PREFIX}${(args.active.data.current as DragData).playerId}`
   const pointer = pointerWithin(args).filter((hit) => hit.id !== self)
@@ -80,7 +77,11 @@ const collisionDetection: CollisionDetection = (args) => {
   const onPlayer = hits.filter((hit) =>
     String(hit.id).startsWith(PLACED_PREFIX),
   )
-  return onPlayer.length > 0 ? onPlayer : hits.filter((hit) => hit.id !== self)
+  if (onPlayer.length > 0) {
+    return onPlayer
+  }
+  const onSlot = hits.filter((hit) => String(hit.id).startsWith(SLOT_PREFIX))
+  return onSlot.length > 0 ? onSlot : hits.filter((hit) => hit.id !== self)
 }
 
 export function VotePage() {
@@ -90,7 +91,6 @@ export function VotePage() {
     queryKey: ['vote-status'],
     queryFn: api.voteStatus,
   })
-  // Locks the ballot as soon as the vote closes at its date.
   useRefetchAt(status.data?.closeAt, ['vote-status'])
 
   if (session.isPending || status.isPending) {
@@ -98,7 +98,7 @@ export function VotePage() {
   }
   if (!user) {
     return (
-      <section className="max-w-lg space-y-5 border-t border-rule-2 pt-6">
+      <section className="max-w-lg space-y-4">
         <h1 className="text-page">Connexion requise</h1>
         <p className="text-ink-2">
           Connecte-toi avec ton compte osu! pour voter.
@@ -112,10 +112,9 @@ export function VotePage() {
   if (!user.canVote) {
     return (
       <div
-        role="alert"
         className="alert alert-error alert-soft flex max-w-lg flex-col items-start gap-1"
       >
-        <p className="font-bold">Tu ne peux pas voter</p>
+        <h1 className="text-xl font-bold">Tu ne peux pas voter</h1>
         <div>{user.voteBlockers.join(' ')}</div>
       </div>
     )
@@ -123,17 +122,13 @@ export function VotePage() {
   return <BallotForm closed={status.data?.open === false} />
 }
 
-// `closed`: the vote is not active, the ballot is shown read-only.
 function BallotForm({ closed }: { closed: boolean }) {
   const tiers = useQuery({ queryKey: ['tiers'], queryFn: api.tiers })
   const ballot = useQuery({ queryKey: ['my-ballot'], queryFn: api.myBallot })
-  // The ballot as the page opened with it: the editor's own saves must not
-  // fetch its players again, which would remount the editor.
   const [opened, setOpened] = useState<Ballot | null | undefined>(undefined)
   if (opened === undefined && ballot.data !== undefined) {
     setOpened(ballot.data)
   }
-  // The players of a saved ballot, to show them in their places.
   const placedIds = opened?.entries.map((entry) => entry.playerId) ?? []
   const placed = useQuery({
     queryKey: ['players', 'ids', placedIds],
@@ -170,92 +165,53 @@ function BallotEditor({
   closed,
 }: {
   tiers: PointTier[]
-  // The players of the saved ballot.
   placedPlayers: Player[]
   existing: Ballot | null
-  // The vote is not active: nothing can be placed, moved or saved.
   closed: boolean
 }) {
   const queryClient = useQueryClient()
   const [placements, setPlacements] = useState<Placements>(() =>
     initialPlacements(tiers, existing, placedPlayers),
   )
-  const [search, setSearch] = useState('')
+  const [picking, setPicking] = useState<{
+    tier: PointTier
+    place: number
+  } | null>(null)
   const [dragged, setDragged] = useState<Player | null>(null)
-
-  // The votable players by pp, 50 at a time as the list scrolls; the
-  // search runs on the server.
-  const query = useDebouncedValue(search.trim(), 250)
-  const poolPages = useInfiniteQuery({
-    queryKey: ['players', 'vote', query],
-    queryFn: ({ pageParam }) =>
-      api.players(pageParam, { votableOnly: true, search: query }),
-    initialPageParam: 0,
-    getNextPageParam: nextPageOffset,
+  const [notice, setNotice] = useState('')
+  const pendingFocus = useRef<string | null>(null)
+  useEffect(() => {
+    if (pendingFocus.current) {
+      document.getElementById(pendingFocus.current)?.focus()
+      pendingFocus.current = null
+    }
   })
-  const sentinel = useLoadMore<HTMLLIElement>(
-    poolPages.fetchNextPage,
-    poolPages.hasNextPage && !poolPages.isFetchingNextPage,
-  )
 
-  const loaded = poolPages.data?.pages.flatMap((page) => page.items) ?? []
-  // Placed players are kept here, so they stay shown when the search
-  // changes the loaded pages.
   const [placedKnown, setPlacedKnown] = useState(
     () => new Map(placedPlayers.map((p) => [p.id, p])),
   )
-  const known = new Map([
-    ...loaded.map((p): [number, Player] => [p.id, p]),
-    ...placedKnown,
-  ])
-
-  // A player taken from the list: loaded now, kept from then on.
-  function keep(playerId: number) {
-    const player = known.get(playerId)
-    if (player && !placedKnown.has(playerId)) {
-      setPlacedKnown((current) => new Map(current).set(playerId, player))
-    }
-  }
-
   const sensors = useSensors(
-    // A small distance keeps plain clicks working on draggable cards.
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    // Touch: a swipe scrolls the lists, a long press picks the player up.
     useSensor(TouchSensor, {
       activationConstraint: { delay: 250, tolerance: 8 },
     }),
-    useSensor(KeyboardSensor),
   )
 
-  const placedIds = new Set(Object.values(placements).flat())
-  const pool = loaded.filter((p) => !placedIds.has(p.id))
-  // The list hides placed players: leave them out of the search's count.
-  const placedMatching = [...placedIds].filter((id) =>
-    known.get(id)?.username.toLowerCase().includes(query.toLowerCase()),
-  ).length
-  const available = Math.max(
-    0,
-    (poolPages.data?.pages[0]?.total ?? 0) - placedMatching,
-  )
   const entries: BallotEntry[] = tiers.flatMap((tier) =>
-    placements[tier.points].map((playerId) => ({
-      playerId,
-      points: tier.points,
-    })),
+    placements[tier.points]
+      .filter((id) => id !== null)
+      .map((playerId) => ({ playerId, points: tier.points })),
   )
   const totalSlots = tiers.reduce((sum, tier) => sum + tier.slots, 0)
   const missing = totalSlots - entries.length
-  // First place (1-based) of each tier: tiers come from 10 points down.
   const firstPlaces = new Map<number, number>()
   tiers.reduce((place, tier) => {
     firstPlaces.set(tier.points, place)
     return place + tier.slots
   }, 1)
 
-  // Saved on its own once the 20 places are filled and something changed.
   const submit = useMutation({
     mutationFn: (entries: BallotEntry[]) => api.submitBallot(entries),
-    // One save at a time, in order: the last change is the one kept.
     scope: { id: 'my-ballot' },
     onSuccess: (saved) => {
       if (!queryClient.getQueryData(['my-ballot'])) {
@@ -267,70 +223,100 @@ function BallotEditor({
   })
   const entriesKey = ballotKey(entries)
   const unsaved = entriesKey !== (existing ? ballotKey(existing.entries) : '')
+  const save = useEffectEvent(() => submit.mutate(entries))
   useEffect(() => {
     if (closed || missing > 0 || !unsaved) {
       return
     }
-    const timer = setTimeout(() => submit.mutate(entries), SAVE_DELAY_MS)
+    const timer = setTimeout(save, SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-    // Only a new placement triggers a save, not each render.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [entriesKey, unsaved, missing])
+  }, [entriesKey, unsaved, missing, closed])
 
-  function move(playerId: number, to: number | typeof POOL_ID) {
-    keep(playerId)
+  function move(playerId: number, to: number | null) {
     setPlacements((current) => {
       const next: Placements = {}
       for (const tier of tiers) {
-        next[tier.points] = current[tier.points].filter((id) => id !== playerId)
-      }
-      if (to !== POOL_ID) {
-        next[to] = [...next[to], playerId]
+        const first = firstPlaces.get(tier.points) ?? 1
+        next[tier.points] = current[tier.points].map((id, index) => {
+          if (first + index === to) {
+            return playerId
+          }
+          return id === playerId ? null : id
+        })
       }
       return next
     })
   }
 
-  function isFull(points: number) {
-    const tier = tiers.find((t) => t.points === points)
-    return !tier || placements[points].length >= tier.slots
-  }
-
-  // Click on a list player: highest tier with a free slot.
-  function addToFirstFreeTier(playerId: number) {
-    const tier = tiers.find((t) => !isFull(t.points))
-    if (!tier) {
-      toast.error('Toutes les places sont remplies.')
+  function pick(player: Player) {
+    if (!picking) {
       return
     }
-    move(playerId, tier.points)
+    const { place } = picking
+    const next = places.find(
+      (option) => option.name === null && option.place !== place,
+    )
+    pendingFocus.current = next
+      ? `slot-${next.place}`
+      : `place-${player.id}`
+    setNotice(`${player.username} placé en #${place}.`)
+    setPlacedKnown((current) => new Map(current).set(player.id, player))
+    move(player.id, place)
+    setPicking(null)
+  }
+
+  function nameOf(playerId: number) {
+    return placedKnown.get(playerId)?.username ?? 'Joueur'
+  }
+
+  function remove(playerId: number) {
+    const current = places.find((option) => option.playerId === playerId)
+    pendingFocus.current = `slot-${current?.place}`
+    setNotice(`${nameOf(playerId)} retiré.`)
+    move(playerId, null)
+  }
+
+  const places: PlaceOption[] = tiers.flatMap((tier) =>
+    placements[tier.points].map((id, index) => ({
+      place: (firstPlaces.get(tier.points) ?? 1) + index,
+      points: tier.points,
+      playerId: id ?? undefined,
+      name: id === null ? null : nameOf(id),
+    })),
+  )
+
+  function moveToPlace(playerId: number, place: number) {
+    const target = places.find((option) => option.place === place)
+    if (!target) {
+      return
+    }
+    pendingFocus.current = `place-${playerId}`
+    if (target.playerId !== undefined) {
+      swap(playerId, target.playerId)
+      setNotice(
+        `${nameOf(playerId)} et ${nameOf(target.playerId)} ont échangé leurs places.`,
+      )
+    } else {
+      move(playerId, place)
+      setNotice(`${nameOf(playerId)} déplacé en #${place}.`)
+    }
   }
 
   function onDragStart(event: DragStartEvent) {
     const data = event.active.data.current as DragData
-    setDragged(known.get(data.playerId) ?? null)
+    setDragged(placedKnown.get(data.playerId) ?? null)
   }
 
-  // Dropped on a placed player: from the list it takes that player's place
-  // (who goes back to the list); from a place, the two swap.
-  function dropOnPlayer(data: DragData, target: PlacedData) {
-    if (target.playerId === data.playerId) {
-      return
-    }
-    keep(data.playerId)
+  function swap(first: number, second: number) {
     setPlacements((current) => {
-      const next: Placements = { ...current }
-      next[target.points] = current[target.points].map((id) =>
-        id === target.playerId ? data.playerId : id,
-      )
-      if (data.from !== POOL_ID) {
-        const from = data.from
-        // Same tier: read the list already holding the dragged player twice.
-        next[from] = next[from].map((id, index) =>
-          id === data.playerId && current[from][index] === data.playerId
-            ? target.playerId
-            : id,
-        )
+      const next: Placements = {}
+      for (const tier of tiers) {
+        next[tier.points] = current[tier.points].map((id) => {
+          if (id === first) {
+            return second
+          }
+          return id === second ? first : id
+        })
       }
       return next
     })
@@ -339,45 +325,32 @@ function BallotEditor({
   function onDragEnd(event: DragEndEvent) {
     setDragged(null)
     const data = event.active.data.current as DragData
-    const overId = event.over?.id
-    if (!overId) {
+    const overId = String(event.over?.id ?? '')
+    if (overId.startsWith(PLACED_PREFIX)) {
+      swap(data.playerId, (event.over!.data.current as PlacedData).playerId)
       return
     }
-    if (String(overId).startsWith(PLACED_PREFIX)) {
-      dropOnPlayer(data, event.over?.data.current as PlacedData)
+    if (overId.startsWith(SLOT_PREFIX)) {
+      move(data.playerId, Number(overId.slice(SLOT_PREFIX.length)))
       return
     }
-    if (overId === POOL_ID) {
-      move(data.playerId, POOL_ID)
+    if (!overId.startsWith('tier:')) {
       return
     }
-    const points = Number(String(overId).slice('tier:'.length))
+    const points = Number(overId.slice('tier:'.length))
     if (points === data.from) {
       return
     }
-    if (!isFull(points)) {
-      move(data.playerId, points)
+    const inTier = places.filter((option) => option.points === points)
+    const free = inTier.find((option) => option.playerId === undefined)
+    if (free) {
+      move(data.playerId, free.place)
       return
     }
-    if (data.from === POOL_ID) {
-      toast.error(
-        `Le palier ${points} pts est complet : dépose sur un joueur pour le remplacer.`,
-      )
-      return
+    const last = inTier[inTier.length - 1]?.playerId
+    if (last !== undefined) {
+      swap(data.playerId, last)
     }
-    // Full tier, dragged from another tier: swap with its last player.
-    const from = data.from
-    setPlacements((current) => {
-      const target = current[points]
-      const swapped = target[target.length - 1]
-      return {
-        ...current,
-        [points]: [...target.slice(0, -1), data.playerId],
-        [from]: current[from].map((id) =>
-          id === data.playerId ? swapped : id,
-        ),
-      }
-    })
   }
 
   return (
@@ -388,14 +361,20 @@ function BallotEditor({
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragged(null)}
     >
-      <div className="flex flex-col gap-5 pb-24 lg:min-h-0 lg:flex-1 lg:pb-0">
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
-          <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            <h1 className="text-page">Ton vote</h1>
+      <div className="flex flex-col gap-4 lg:min-h-0 lg:flex-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
+          <div className="space-y-1">
+            <h1 className="text-page max-md:sr-only">Ton vote</h1>
+            {!closed && (
+              <p className="text-sm text-ink-2">
+                Clique sur une place libre pour choisir un joueur. Glisse un
+                joueur ou utilise le menu # pour changer sa place.
+              </p>
+            )}
           </div>
           {existing && (
             <p className="text-sm text-ink-3">
-              Vote enregistré le{' '}
+              Enregistré le{' '}
               <time
                 dateTime={existing.updatedAt}
                 className="font-bold text-ink"
@@ -407,89 +386,44 @@ function BallotEditor({
         </div>
 
         {closed && (
-          <div role="alert" className="alert alert-error font-bold">
-            Votes non actifs
-          </div>
+          <p role="status" className="alert alert-warning alert-soft text-ink">
+            Le vote n’est pas ouvert : le classement ne peut pas être modifié.
+          </p>
         )}
 
-        <div className="grid items-start gap-x-6 gap-y-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[minmax(0,1fr)]">
-          <div className="grid items-start gap-3 sm:grid-cols-2 lg:max-h-full lg:overflow-y-auto xl:grid-cols-3">
-            {tiers.map((tier) => (
+        <p className="sr-only" aria-live="polite">
+          {notice}
+        </p>
+
+        <ol
+          aria-label="Ton classement"
+          tabIndex={closed ? 0 : undefined}
+          className="divide-y divide-rule lg:min-h-0 lg:overflow-y-auto"
+        >
+          {tiers.map((tier, index) => (
+            <li key={tier.points}>
               <TierZone
-                key={tier.points}
                 tier={tier}
+                color={tierColor(index, tiers.length)}
                 firstPlace={firstPlaces.get(tier.points) ?? 1}
-                players={placements[tier.points]
-                  .map((id) => known.get(id))
-                  .filter((p): p is Player => p !== undefined)}
+                players={placements[tier.points].map((id) =>
+                  id === null ? null : (placedKnown.get(id) ?? null),
+                )}
+                places={places}
                 locked={closed}
-                onRemove={(playerId) => move(playerId, POOL_ID)}
+                onPick={(place) => setPicking({ tier, place })}
+                onMove={moveToPlace}
+                onRemove={remove}
               />
-            ))}
-          </div>
+            </li>
+          ))}
+        </ol>
 
-          <DropZone
-            id={POOL_ID}
-            className="well order-first space-y-3 p-3 lg:order-none lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:space-y-0 lg:gap-3"
-            activeClassName="bg-paper-3"
-          >
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-xl">Joueurs</h2>
-              <span className="text-sm text-ink-3">
-                {available} disponibles
-              </span>
-            </div>
-            <input
-              className="input w-full bg-paper"
-              aria-label="Rechercher un joueur"
-              placeholder="Rechercher…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {!closed && (
-              <p className="flex items-center gap-1.5 text-sm text-ink-2">
-                <PlusIcon className="size-4 shrink-0 text-primary" />
-                Clique sur un joueur pour le placer à la première place libre,
-                ou glisse-le sur une place.
-              </p>
-            )}
-            <ul className="max-h-[40svh] space-y-1.5 overflow-y-auto pr-1 lg:max-h-none lg:min-h-0 lg:flex-1">
-              {pool.map((player) => (
-                <li key={player.id}>
-                  <DraggablePlayer
-                    player={player}
-                    from={POOL_ID}
-                    disabled={closed}
-                  >
-                    <PlayerChip
-                      player={player}
-                      locked={closed}
-                      onAdd={
-                        closed ? undefined : () => addToFirstFreeTier(player.id)
-                      }
-                    />
-                  </DraggablePlayer>
-                </li>
-              ))}
-              {(poolPages.isPending || poolPages.isFetchingNextPage) && (
-                <li>
-                  <div className="skeleton h-10 w-full" />
-                </li>
-              )}
-              {poolPages.data && pool.length === 0 && (
-                <li className="py-2 text-sm text-ink-3">Aucun joueur.</li>
-              )}
-              <li ref={sentinel} className="h-px" aria-hidden />
-            </ul>
-          </DropZone>
-        </div>
-
-        {/* Fixed on phones; on desktop the last row of the screen. */}
-        <div className="fixed inset-x-0 bottom-0 z-[200] border-t border-rule-2 bg-paper lg:static lg:z-auto">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3 sm:px-6 lg:px-0">
+        <div className="sticky bottom-0 z-[200] -mx-4 border-t border-rule-2 bg-paper sm:-mx-6 lg:static lg:z-auto lg:mx-0 lg:bg-transparent">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 py-3 sm:px-6 lg:px-0">
             <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
               <span>
-                <span className="font-display text-xl">{entries.length}</span>/
+                <span className="text-xl font-bold">{entries.length}</span> sur{' '}
                 {totalSlots} joueurs
               </span>
               {!closed && missing > 0 && (
@@ -512,6 +446,18 @@ function BallotEditor({
         </div>
       </div>
 
+      {picking && !closed && (
+        <PlayerPicker
+          title={`Choisir un joueur pour ${tierLabel(
+            firstPlaces.get(picking.tier.points) ?? 1,
+            picking.tier.slots,
+          )}`}
+          places={places}
+          onPick={pick}
+          onClose={() => setPicking(null)}
+        />
+      )}
+
       <DragOverlay dropAnimation={null}>
         {dragged && <PlayerChip player={dragged} lifted />}
       </DragOverlay>
@@ -519,7 +465,6 @@ function BallotEditor({
   )
 }
 
-// Where the automatic save stands.
 function SaveStatus({
   missing,
   hasSaved,
@@ -537,7 +482,7 @@ function SaveStatus({
 }) {
   if (missing > 0) {
     return (
-      <p className="text-sm text-ink-3">
+      <p className="text-sm text-ink-2">
         {hasSaved && unsaved
           ? 'Ton vote enregistré reste le précédent tant que les 20 places ne sont pas remplies.'
           : 'Ton vote s’enregistre dès que les 20 places sont remplies.'}
@@ -567,70 +512,230 @@ function SaveStatus({
 
 function TierZone({
   tier,
+  color,
   firstPlace,
   players,
+  places,
   locked,
+  onPick,
+  onMove,
   onRemove,
 }: {
   tier: PointTier
-  // Place number of the tier's first slot.
+  color: string
   firstPlace: number
-  players: Player[]
-  // The vote is not active: players stay where they are.
+  players: (Player | null)[]
+  places: PlaceOption[]
   locked: boolean
+  onPick: (place: number) => void
+  onMove: (playerId: number, place: number) => void
   onRemove: (playerId: number) => void
 }) {
-  const full = players.length >= tier.slots
+  const full = players.every((player) => player !== null)
   return (
     <DropZone
       id={tierDropId(tier.points)}
-      className="space-y-2 rounded-box bg-paper-2 p-2.5"
+      className="flex gap-3 rounded-field px-1 py-1.5"
       activeClassName={
         full ? 'bg-paper-3' : 'bg-paper-3 outline-2 outline-signal'
       }
     >
-      <div className="flex items-baseline justify-between gap-2 px-0.5">
-        <p className="font-display text-xl leading-none">
-          {tier.points}
-          <span className="ml-1 font-sans text-sm font-bold">pts</span>
-        </p>
-      </div>
-      <div className="grid gap-3">
-        {players.map((player, index) => (
-          <DraggablePlayer
-            key={player.id}
-            player={player}
-            from={tier.points}
-            disabled={locked}
-          >
-            <PlayerChip
-              player={player}
-              place={firstPlace + index}
-              locked={locked}
-              onRemove={locked ? undefined : () => onRemove(player.id)}
-            />
-          </DraggablePlayer>
-        ))}
-        {Array.from({ length: tier.slots - players.length }, (_, i) => (
-          <div
-            key={i}
-            className="flex h-10 items-center gap-2 rounded-field px-1.5 text-sm text-ink-3 outline-1 -outline-offset-1 outline-ink-3 outline-dashed"
-          >
-            <PlaceNumber place={firstPlace + players.length + i} />
-            {locked ? 'Place libre' : 'Dépose un joueur'}
-          </div>
-        ))}
+      <span aria-hidden className={cn('w-1 shrink-0 rounded-full', color)} />
+      <h2 className="w-16 shrink-0 self-center font-sans leading-tight">
+        <span className="block text-base font-bold">
+          {tierLabel(firstPlace, tier.slots)}
+        </span>
+        <span className="block text-xs font-medium text-ink-2">
+          {tier.points} {tier.points > 1 ? 'pts' : 'pt'}
+        </span>
+      </h2>
+      <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-1.5">
+        {players.map((player, index) => {
+          const place = firstPlace + index
+          if (player) {
+            return (
+              <DraggablePlayer
+                key={player.id}
+                player={player}
+                from={tier.points}
+                disabled={locked}
+              >
+                <PlayerChip
+                  player={player}
+                  place={place}
+                  places={places}
+                  locked={locked}
+                  onMove={(to) => onMove(player.id, to)}
+                  onRemove={locked ? undefined : () => onRemove(player.id)}
+                />
+              </DraggablePlayer>
+            )
+          }
+          const slot =
+            'flex h-11 w-full items-center gap-2 rounded-field border border-dashed border-ink-3/60 px-3 text-sm'
+          return locked ? (
+            <div key={`slot-${place}`} className={cn(slot, 'text-ink-3')}>
+              <span className="font-bold">#{place}</span>
+              Place libre
+            </div>
+          ) : (
+            <DropZone
+              key={`slot-${place}`}
+              id={`${SLOT_PREFIX}${place}`}
+              className="rounded-field"
+              activeClassName="outline-2 outline-offset-1 outline-signal"
+            >
+              <button
+                type="button"
+                id={`slot-${place}`}
+                onClick={() => onPick(place)}
+                className={cn(
+                  slot,
+                  'cursor-pointer text-ink-2 transition-colors hover:border-primary hover:bg-paper-3 hover:text-ink',
+                )}
+              >
+                <span className="font-bold">#{place}</span>
+                <span className="flex-1 text-left">Choisir un joueur</span>
+                <PlusIcon aria-hidden weight="bold" />
+              </button>
+            </DropZone>
+          )
+        })}
       </div>
     </DropZone>
   )
 }
 
-function PlaceNumber({ place }: { place: number }) {
+function tierLabel(firstPlace: number, slots: number) {
+  return slots > 1
+    ? `#${firstPlace}-${firstPlace + slots - 1}`
+    : `#${firstPlace}`
+}
+
+function PlayerPicker({
+  title,
+  places,
+  onPick,
+  onClose,
+}: {
+  title: string
+  places: PlaceOption[]
+  onPick: (player: Player) => void
+  onClose: () => void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(0)
+  const query = useDebouncedValue(search.trim(), 250)
+  const { data, isPending, error } = useQuery({
+    queryKey: ['players', 'vote', query, page],
+    queryFn: () =>
+      api.players(page * PAGE_SIZE, { votableOnly: true, search: query }),
+    placeholderData: keepPreviousData,
+  })
+  const placeOf = new Map(
+    places.map((option) => [option.playerId, option.place]),
+  )
+
+  useEffect(() => {
+    dialog.current?.showModal()
+    input.current?.focus()
+  }, [])
+
   return (
-    <span className="w-6 shrink-0 text-center font-display text-base leading-none text-ink-3">
-      {place}
-      <span className="sr-only">{place === 1 ? 're' : 'e'} place</span>
-    </span>
+    <dialog
+      ref={dialog}
+      onClose={onClose}
+      aria-labelledby="picker-title"
+      className="modal"
+    >
+      <div className="modal-box flex h-[min(44rem,85svh)] w-11/12 max-w-4xl flex-col gap-3 border border-rule-2 p-4 verre">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="picker-title" className="text-xl">
+            {title}
+          </h2>
+          <button
+            type="button"
+            className="btn btn-ghost btn-square btn-sm"
+            aria-label="Fermer"
+            onClick={onClose}
+          >
+            <XIcon />
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <input
+            ref={input}
+            type="search"
+            className="input w-full max-w-xs bg-paper"
+            aria-label="Rechercher un joueur"
+            placeholder="Rechercher un joueur"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(0)
+            }}
+          />
+          <p role="status" className="text-sm text-ink-2">
+            {data &&
+              `${formatNumber(data.total)} joueur${data.total > 1 ? 's' : ''}, par pp`}
+          </p>
+        </div>
+        <div ref={list} className="min-h-0 flex-1 overflow-y-auto p-0.5">
+          {error && <p className="text-error">{error.message}</p>}
+          {isPending && <div className="skeleton h-full w-full" />}
+          {data && data.items.length === 0 && (
+            <p className="text-sm text-ink-2">Aucun joueur ne correspond.</p>
+          )}
+          <ul
+            aria-label="Joueurs éligibles"
+            className="grid gap-1.5 sm:grid-cols-2 md:grid-cols-3"
+          >
+            {data?.items.map((player) => {
+              const placed = placeOf.get(player.id)
+              return (
+                <li key={player.id}>
+                  <button
+                    type="button"
+                    disabled={placed !== undefined}
+                    onClick={() => onPick(player)}
+                    className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-field border border-rule-2 bg-paper px-2 text-left transition-colors hover:border-primary hover:bg-paper-3 disabled:cursor-default disabled:border-rule disabled:bg-transparent disabled:text-ink-3"
+                  >
+                    <PlayerAvatar
+                      username={player.username}
+                      avatarUrl={player.avatarUrl}
+                      className="size-7 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm font-bold">
+                      {player.username}
+                    </span>
+                    <span className="text-xs whitespace-nowrap">
+                      {placed !== undefined
+                        ? `Déjà #${placed}`
+                        : `${formatNumber(player.pp)} pp`}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+        {data && (
+          <Pagination
+            label="Pages de joueurs"
+            page={page}
+            total={data.total}
+            onChange={(next) => {
+              setPage(next)
+              list.current?.scrollTo({ top: 0 })
+            }}
+          />
+        )}
+      </div>
+      <div className="modal-backdrop" onClick={onClose} aria-hidden />
+    </dialog>
   )
 }
 
@@ -663,24 +768,19 @@ function DraggablePlayer({
   children,
 }: {
   player: Player
-  from: DragData['from']
-  // Neither dragged nor a drop target.
+  from: number
   disabled?: boolean
   children: ReactNode
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  const { listeners, setNodeRef, isDragging } = useDraggable({
     id: `player:${player.id}`,
     data: { playerId: player.id, from } satisfies DragData,
     disabled,
   })
-  // A placed player is also a drop target, to swap or replace it.
   const drop = useDroppable({
     id: `${PLACED_PREFIX}${player.id}`,
-    data:
-      from === POOL_ID
-        ? undefined
-        : ({ playerId: player.id, points: from } satisfies PlacedData),
-    disabled: disabled || from === POOL_ID,
+    data: { playerId: player.id, points: from } satisfies PlacedData,
+    disabled,
   })
   return (
     <div
@@ -688,10 +788,8 @@ function DraggablePlayer({
         setNodeRef(node)
         drop.setNodeRef(node)
       }}
-      {...attributes}
       {...listeners}
       className={cn(
-        // No iOS callout menu on the long press that starts a drag.
         '[-webkit-touch-callout:none] rounded-field',
         isDragging && 'opacity-30',
         drop.isOver && 'outline-2 outline-offset-1 outline-signal',
@@ -702,68 +800,74 @@ function DraggablePlayer({
   )
 }
 
+const keepFromDrag = {
+  onMouseDown: (event: SyntheticEvent) => event.stopPropagation(),
+  onTouchStart: (event: SyntheticEvent) => event.stopPropagation(),
+}
+
 function PlayerChip({
   player,
   place,
+  places,
   lifted,
   locked,
-  onAdd,
+  onMove,
   onRemove,
 }: {
   player: Player
-  // Place on the ballot, once the player is placed.
   place?: number
-  // Rendered in the drag overlay, under the pointer.
+  places?: PlaceOption[]
   lifted?: boolean
-  // The vote is not active: shown, not movable.
   locked?: boolean
-  // List players: a click puts them at the first free place.
-  onAdd?: () => void
+  onMove?: (place: number) => void
   onRemove?: () => void
 }) {
   return (
     <div
-      onClick={onAdd}
-      title={onAdd ? 'Placer à la première place libre' : undefined}
       className={cn(
-        'flex h-10 items-center gap-2 rounded-field border border-rule-2 bg-paper px-1.5 transition-colors select-none',
+        'flex h-11 items-center gap-2 rounded-field border border-rule-2 bg-paper-2 px-1.5 transition-colors select-none',
         !locked && 'cursor-grab',
         lifted &&
           'cursor-grabbing shadow-[0_8px_20px_var(--color-shadow)] motion-safe:-rotate-1',
-        onAdd && 'group cursor-pointer hover:border-primary hover:bg-paper-3',
       )}
     >
-      {place !== undefined && <PlaceNumber place={place} />}
-      {!locked && <DotsSixVerticalIcon className="shrink-0 text-ink-3" />}
+      {place !== undefined &&
+        (places && onMove && !locked ? (
+          <select
+            id={`place-${player.id}`}
+            className="select select-sm w-18 shrink-0 cursor-pointer bg-paper pl-2 font-bold"
+            aria-label={`Place de ${player.username}`}
+            value={place}
+            onChange={(event) => onMove(Number(event.target.value))}
+            {...keepFromDrag}
+          >
+            {places.map((option) => (
+              <option key={option.place} value={option.place}>
+                #{option.place}
+                {option.place !== place &&
+                  option.name !== null &&
+                  ` (${option.name})`}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="w-9 shrink-0 text-center font-bold">#{place}</span>
+        ))}
       <PlayerAvatar
         username={player.username}
         avatarUrl={player.avatarUrl}
-        className="size-7 shrink-0"
+        className="size-8 shrink-0"
       />
       <p className="min-w-0 flex-1 truncate text-sm font-bold">
         {player.username}
       </p>
-      {onAdd && (
-        <button
-          className="btn btn-square btn-sm btn-soft btn-primary group-hover:btn-active"
-          aria-label={`Placer ${player.username} à la première place libre`}
-          // Keep the click from starting a drag; the chip's click places it.
-          onPointerDown={(event) => event.stopPropagation()}
-          tabIndex={-1}
-        >
-          <PlusIcon weight="bold" />
-        </button>
-      )}
       {onRemove && (
         <button
+          type="button"
           className="btn btn-ghost btn-square btn-sm"
           aria-label={`Retirer ${player.username}`}
-          // Keep the click from starting a drag.
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation()
-            onRemove()
-          }}
+          {...keepFromDrag}
+          onClick={onRemove}
         >
           <XIcon />
         </button>
@@ -772,8 +876,6 @@ function PlayerChip({
   )
 }
 
-// A saved player who can no longer receive votes is left out: their place
-// frees up for the voter to fill again.
 function initialPlacements(
   tiers: PointTier[],
   existing: Ballot | null,
@@ -782,13 +884,16 @@ function initialPlacements(
   const votableIds = new Set(votable.map((player) => player.id))
   const placements: Placements = {}
   for (const tier of tiers) {
-    placements[tier.points] = (existing?.entries ?? [])
+    const saved = (existing?.entries ?? [])
       .filter(
         (entry) =>
           entry.points === tier.points && votableIds.has(entry.playerId),
       )
       .map((entry) => entry.playerId)
-      .slice(0, tier.slots)
+    placements[tier.points] = Array.from(
+      { length: tier.slots },
+      (_, index) => saved[index] ?? null,
+    )
   }
   return placements
 }

@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
+import { Podium } from '@/components/podium'
+import { TournamentPicker } from '@/components/tournament-picker'
 import {
   api,
   type AdminBadge,
@@ -9,11 +11,24 @@ import {
   type TournamentStanding,
   type WorldCup,
 } from '@/lib/api'
-import { formatPlacement } from '@/lib/format'
+import { formatDate, formatPlacement } from '@/lib/format'
+import { allBadges } from '@/lib/manual-badges'
 import { cn } from '@/lib/utils'
+
+interface PlaceBlock {
+  label: string | null
+  results: TournamentStanding[]
+}
 
 const WORLD_CUPS_TAB = 'equipes-de-france'
 const BADGES_TAB = 'badges'
+const SHORT_NAMES: Record<string, string> = {
+  'oft-2026': 'osu! French Tournament',
+  'lan-montpellier-2026': 'French LAN Montpellier',
+  'sorbonne-2026': 'Play Sorbonne Festival',
+}
+const PLAYER_GRID =
+  'grid grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-x-4 gap-y-0.5'
 
 export function TournamentsPage() {
   const {
@@ -32,29 +47,32 @@ export function TournamentsPage() {
     queryKey: ['badges'],
     queryFn: api.badges,
   })
-  // The open tournament lives in the URL, so it can be linked.
   const [params, setParams] = useSearchParams()
+  const selected =
+    [...(tournaments ?? []).map((t) => t.slug), WORLD_CUPS_TAB, BADGES_TAB].find(
+      (slug) => slug === params.get('t'),
+    ) ?? tournaments?.[0]?.slug
+  const select = (slug: string) => setParams({ t: slug }, { replace: true })
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <h1 className="text-page">Tournois 2026</h1>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <h1 className="text-page max-md:sr-only">Tournois</h1>
+        {tournaments && selected && tournaments.length > 0 && (
+          <TournamentTabs
+            tournaments={tournaments}
+            selected={selected}
+            onSelect={select}
+          />
+        )}
       </div>
 
       {error && <p className="text-error">{error.message}</p>}
       {isPending && <div className="skeleton h-96 w-full" />}
-      {tournaments && tournaments.length > 0 && (
+      {tournaments && selected && tournaments.length > 0 && (
         <TournamentView
-          tournaments={tournaments}
-          // An unknown slug in the URL falls back to the latest tournament.
-          selected={
-            [
-              ...tournaments.map((t) => t.slug),
-              WORLD_CUPS_TAB,
-              BADGES_TAB,
-            ].find((slug) => slug === params.get('t')) ?? tournaments[0].slug
-          }
-          onSelect={(slug) => setParams({ t: slug }, { replace: true })}
+          tournament={tournaments.find((t) => t.slug === selected)}
+          selected={selected}
           worldCups={worldCups.data}
           badges={badges}
         />
@@ -63,54 +81,101 @@ export function TournamentsPage() {
   )
 }
 
-function TournamentView({
+function tabGroups(tournaments: Tournament[]) {
+  return [
+    {
+      label: 'Tournois',
+      items: tournaments.map((t) => ({
+        slug: t.slug,
+        name: t.name,
+        short:
+          SHORT_NAMES[t.slug] ??
+          t.name.replace(/^osu! /, '').replace(/ \d{4}$/, ''),
+      })),
+    },
+    {
+      label: 'Autres',
+      items: [
+        {
+          slug: WORLD_CUPS_TAB,
+          name: 'Équipes de France',
+          short: 'Équipes de France',
+        },
+        { slug: BADGES_TAB, name: 'Badges', short: 'Badges' },
+      ],
+    },
+  ]
+}
+
+function TournamentTabs({
   tournaments,
   selected,
   onSelect,
-  worldCups,
-  badges,
 }: {
   tournaments: Tournament[]
   selected: string
   onSelect: (slug: string) => void
+}) {
+  const groups = tabGroups(tournaments)
+  return (
+    <>
+      <TournamentPicker
+        groups={groups}
+        selected={selected}
+        onSelect={onSelect}
+        className="w-full lg:hidden"
+      />
+
+      <nav
+        aria-label="Choisir un tournoi"
+        className="hidden items-center gap-3 lg:flex"
+      >
+        {groups.map((group) => (
+          <ul
+            key={group.label}
+            aria-label={group.label}
+            className="flex gap-1 not-first:border-l not-first:border-rule-2 not-first:pl-3"
+          >
+            {group.items.map((item) => (
+              <li key={item.slug}>
+                <button
+                  type="button"
+                  aria-current={item.slug === selected ? 'true' : undefined}
+                  onClick={() => onSelect(item.slug)}
+                  className={cn(
+                    'min-h-9 cursor-pointer rounded-field px-3 py-1.5 text-sm transition-colors',
+                    item.slug === selected
+                      ? 'bg-primary font-bold text-primary-content'
+                      : 'text-ink-2 hover:bg-paper-3 hover:text-ink',
+                  )}
+                >
+                  {item.short}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </nav>
+    </>
+  )
+}
+
+function TournamentView({
+  tournament,
+  selected,
+  worldCups,
+  badges,
+}: {
+  tournament: Tournament | undefined
+  selected: string
   worldCups: WorldCup[] | undefined
   badges: { data?: AdminBadge[]; error: Error | null }
 }) {
-  const tournament = tournaments.find((t) => t.slug === selected)
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <select
-          aria-label="Choisir un tournoi"
-          value={selected}
-          onChange={(event) => onSelect(event.target.value)}
-          className="select h-11 w-full text-base font-medium sm:w-auto sm:min-w-96"
-        >
-          <optgroup label="Tournois">
-            {tournaments.map((t) => (
-              <option key={t.slug} value={t.slug}>
-                {t.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Autres">
-            <option value={WORLD_CUPS_TAB}>Équipes de France</option>
-            <option value={BADGES_TAB}>Badges</option>
-          </optgroup>
-        </select>
-        {tournament && (
-          <a
-            href={tournament.url}
-            target="_blank"
-            rel="noreferrer"
-            className="link-spot text-sm font-medium"
-          >
-            Page du tournoi
-          </a>
+    <div className="min-w-0">
+      {tournament && (
+          <TournamentResults key={tournament.slug} tournament={tournament} />
         )}
-      </div>
-
-      {tournament && <TournamentResults tournament={tournament} />}
       {selected === WORLD_CUPS_TAB &&
         (worldCups ? (
           <NationalTeams cups={worldCups} />
@@ -119,9 +184,11 @@ function TournamentView({
         ))}
       {selected === BADGES_TAB && (
         <>
-          {badges.error && <p className="text-error">{badges.error.message}</p>}
+          {badges.error && (
+            <p className="text-error">{badges.error.message}</p>
+          )}
           {badges.data ? (
-            <BadgeWinners wins={badges.data} />
+            <BadgeWinners wins={allBadges(badges.data)} />
           ) : (
             !badges.error && <div className="skeleton h-72 w-full" />
           )}
@@ -131,15 +198,14 @@ function TournamentView({
   )
 }
 
-// The French team of each world cup, side by side.
 function NationalTeams({ cups }: { cups: WorldCup[] }) {
   return (
     <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
       {cups.map((cup) => (
         <section key={cup.slug} className="space-y-3">
           <div>
-            <h2 className="max-w-none text-xl">{cup.name}</h2>
-            <p className="mt-0.5 text-sm text-ink-2">
+            <h2 className="max-w-none text-lg">{cup.name}</h2>
+            <p className="mt-1 text-2xl font-bold">
               <span className="sr-only">Place de la France : </span>
               {formatPlacement(cup.placement)}
             </p>
@@ -160,13 +226,11 @@ function NationalTeams({ cups }: { cups: WorldCup[] }) {
   )
 }
 
-// The French players' badges of the year, the latest first (grouped by
-// the backend: teammates share a badge).
 function BadgeWinners({ wins }: { wins: AdminBadge[] }) {
   return (
     <div className="space-y-6">
       <div className="space-y-2">
-        <h2 className="max-w-none text-2xl">Badges de tournoi 2026</h2>
+        <h2 className="max-w-none text-xl">Badges de tournoi 2026</h2>
         {wins.length === 0 && (
           <p className="text-ink-2">
             Aucun joueur français n’a encore gagné de badge cette année.
@@ -229,34 +293,91 @@ function BadgeWinners({ wins }: { wins: AdminBadge[] }) {
 function TournamentResults({ tournament }: { tournament: Tournament }) {
   const ranked = tournament.results.filter((r) => r.placement !== null)
   const outInQualifiers = tournament.results.filter((r) => r.placement === null)
+  const dates = [tournament.startDate, tournament.endDate]
+    .filter((date): date is string => date !== null)
+    .map(formatDate)
 
   return (
-    <div className="space-y-8">
-      <h2 className="sr-only">{tournament.name}</h2>
+    <div className="mx-auto max-w-4xl space-y-4">
+      <div className="space-y-1 text-center">
+        <h2 className="max-w-none text-2xl">{tournament.name}</h2>
+        {tournament.format && (
+          <p className="text-sm font-medium">{tournament.format}</p>
+        )}
+        <p className="flex flex-wrap items-baseline justify-center gap-x-5 gap-y-1 text-sm text-ink-2">
+          {dates.length > 0 && <span>{[...new Set(dates)].join(' au ')}</span>}
+          <span>
+            {tournament.results.length} joueur
+            {tournament.results.length > 1 && 's'}
+          </span>
+        </p>
+        <a
+          href={tournament.url}
+          target="_blank"
+          rel="noreferrer"
+          className="btn btn-primary mt-3 px-6"
+        >
+          Forum Post
+          <span className="sr-only"> (nouvel onglet)</span>
+        </a>
+      </div>
+
       <Standings results={ranked} showSeed={tournament.hasQualifiers} />
 
       {outInQualifiers.length > 0 && (
-        <details className="group">
-          <summary className="cursor-pointer text-sm font-medium text-ink-2 hover:text-ink">
+        <details>
+          <summary className="cursor-pointer py-1 text-sm font-medium text-ink-2 hover:text-ink">
             Éliminés en qualifications ({outInQualifiers.length})
           </summary>
-          <div className="mt-4">
-            <StandingColumns results={outInQualifiers} showSeed />
-          </div>
+          <ul className={cn('mt-2', PLAYER_GRID)}>
+            {outInQualifiers.map((result) => (
+              <li key={result.osuId}>
+                <StandingCell result={result} showSeed />
+              </li>
+            ))}
+          </ul>
         </details>
       )}
     </div>
   )
 }
 
-function placementLabel(placement: TournamentStanding['placement']): string {
-  if (!placement) {
-    return 'Qualifs'
+function placeBlocks(results: TournamentStanding[]): PlaceBlock[] {
+  const places = new Map<string, TournamentStanding[]>()
+  for (const result of results) {
+    if (result.placement) {
+      const label = formatPlacement(result.placement)
+      places.set(label, [...(places.get(label) ?? []), result])
+    }
   }
-  return formatPlacement(placement)
+  const blocks: PlaceBlock[] = []
+  let singles: TournamentStanding[] = []
+  const flush = () => {
+    if (singles.length >= 4) {
+      blocks.push({ label: null, results: singles })
+    } else {
+      for (const result of singles) {
+        blocks.push({
+          label: formatPlacement(result.placement!),
+          results: [result],
+        })
+      }
+    }
+    singles = []
+  }
+  for (const [label, group] of places) {
+    const [from, to] = group[0].placement!
+    if (from === to && to > 3 && group.length === 1) {
+      singles.push(group[0])
+    } else {
+      flush()
+      blocks.push({ label, results: group })
+    }
+  }
+  flush()
+  return blocks
 }
 
-// The podium side by side, then everyone else in columns.
 function Standings({
   results,
   showSeed,
@@ -264,66 +385,111 @@ function Standings({
   results: TournamentStanding[]
   showSeed: boolean
 }) {
-  const podium = results.filter(
-    (r) => r.placement !== null && r.placement[1] <= 3,
+  const blocks = placeBlocks(results)
+  const top = blocks.filter(
+    (block) => block.label !== null && block.results[0].placement![0] <= 3,
   )
-  const rest = results.filter((r) => !podium.includes(r))
+  const hasPodium =
+    top.map((block) => block.results[0].placement![0]).join() === '1,2,3'
+  const rows = hasPodium ? blocks.filter((b) => !top.includes(b)) : blocks
+
   return (
-    <div className="space-y-6">
-      <ol className="grid gap-2 sm:grid-cols-3 sm:gap-3">
-        {podium.map((result) => (
-          <li
-            key={result.osuId}
-            className="flex items-center gap-3 rounded-box bg-paper-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3"
-          >
-            <span className="w-11 shrink-0 font-display text-2xl leading-none sm:w-auto sm:text-3xl">
-              {placementLabel(result.placement)}
-            </span>
-            <div className="min-w-0 sm:text-lg">
-              <PlayerName result={result} avatarClassName="size-9" />
-              {showSeed && result.seed !== null && (
-                <p className="mt-0.5 text-sm text-ink-3">Seed #{result.seed}</p>
-              )}
-            </div>
-          </li>
-        ))}
+    <div className="space-y-3">
+      {hasPodium && (
+        <Podium
+          label="Podium"
+          className="mx-auto max-w-2xl"
+          steps={top.map((block) => ({
+            label: block.label!,
+            players: block.results.map((result) => ({
+              id: result.osuId,
+              username: result.username,
+              avatarUrl: result.avatarUrl,
+              countryCode: result.countryCode,
+              onSite: result.isCandidate,
+              detail:
+                showSeed && result.seed !== null ? `seed ${result.seed}` : null,
+            })),
+          }))}
+        />
+      )}
+      <ol className="divide-y divide-rule border-y border-rule">
+        {rows.map((block) => {
+          if (block.label === null) {
+            return (
+              <li key={block.results[0].osuId} className="py-2">
+                <ol className={PLAYER_GRID}>
+                  {block.results.map((result) => (
+                    <li key={result.osuId} className="flex items-center gap-2">
+                      <span className="w-10 shrink-0 text-sm font-bold">
+                        {formatPlacement(result.placement!)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <StandingCell result={result} showSeed={showSeed} />
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            )
+          }
+          const podium = block.results[0].placement![1] <= 3
+          return (
+            <li key={block.label} className="flex items-center gap-3 py-1.5">
+              <h3
+                className={cn(
+                  'w-20 shrink-0 font-sans font-bold',
+                  podium ? 'text-2xl' : 'text-base',
+                )}
+              >
+                {block.label}
+              </h3>
+              <ul className={cn('min-w-0 flex-1', PLAYER_GRID)}>
+                {block.results.map((result) => (
+                  <li key={result.osuId}>
+                    <StandingCell
+                      result={result}
+                      showSeed={showSeed}
+                      large={podium}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
       </ol>
-      <StandingColumns results={rest} showSeed={showSeed} />
     </div>
   )
 }
 
-// Compact rows read top to bottom, column after column.
-function StandingColumns({
-  results,
+function StandingCell({
+  result,
   showSeed,
+  large = false,
 }: {
-  results: TournamentStanding[]
+  result: TournamentStanding
   showSeed: boolean
+  large?: boolean
 }) {
   return (
-    <ol className="gap-x-8 sm:columns-2 lg:columns-3 xl:columns-4">
-      {results.map((result) => (
-        <li
-          key={result.osuId}
-          className="flex break-inside-avoid items-center gap-3 border-b border-rule py-1.5 text-sm"
-        >
-          <span className="w-14 shrink-0 text-ink-3">
-            {placementLabel(result.placement)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <PlayerName result={result} />
-          </div>
-          {showSeed && result.seed !== null && (
-            <span className="shrink-0 text-xs text-ink-3">#{result.seed}</span>
-          )}
-        </li>
-      ))}
-    </ol>
+    <div
+      className={cn(
+        'flex items-center gap-2 text-sm',
+        large ? 'h-11 text-base' : 'h-8',
+      )}
+    >
+      <PlayerName
+        result={result}
+        avatarClassName={large ? 'size-9' : 'size-6'}
+      />
+      {showSeed && result.seed !== null && (
+        <span className="shrink-0 text-xs text-ink-2">seed {result.seed}</span>
+      )}
+    </div>
   )
 }
 
-// Candidates open their player page; others their osu! profile.
 function PlayerName({
   result,
   avatarClassName = 'size-6',
@@ -346,7 +512,7 @@ function PlayerName({
     </>
   )
   const className =
-    'flex w-fit max-w-full items-center gap-2 font-medium underline-offset-4 hover:underline'
+    'flex w-fit min-w-0 max-w-full items-center gap-2 font-medium underline-offset-4 hover:underline'
   return result.isCandidate ? (
     <Link to={`/players/${result.osuId}`} className={className}>
       {content}
@@ -359,6 +525,7 @@ function PlayerName({
       className={cn(className, 'text-ink-2')}
     >
       {content}
+      <span className="sr-only">(profil osu!, nouvel onglet)</span>
     </a>
   )
 }

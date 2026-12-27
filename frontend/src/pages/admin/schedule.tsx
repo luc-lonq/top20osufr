@@ -1,69 +1,31 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { ConfirmButton } from '@/components/confirm-button'
 import { DateTimePicker } from '@/components/date-time-picker'
 import { useRefetchAt } from '@/hooks/use-refetch-at'
 import { useSyncStatus } from '@/hooks/use-sync-status'
 import { api } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
-// Opens or closes the vote now. It also opens at the data freeze and
-// closes at its close date: the switch follows.
-export function VoteSwitch() {
-  const queryClient = useQueryClient()
-  const status = useQuery({
-    queryKey: ['vote-status'],
-    queryFn: api.voteStatus,
-  })
-  const sync = useSyncStatus()
-  useRefetchAt(status.data?.closeAt, ['vote-status'])
-  useRefetchAt(sync.status?.freezeAt, ['vote-status', 'sync-status'])
-  const update = useMutation({
-    mutationFn: api.updateVoteStatus,
-    onSuccess: (next) => {
-      queryClient.setQueryData(['vote-status'], next)
-      toast.success(next.open ? 'Vote ouvert.' : 'Vote fermé.')
-    },
-    onError: (error) => toast.error(error.message),
-  })
-  const open = status.data?.open
+export function ScheduleAdmin() {
   return (
-    <div className="well flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
-      <div className="space-y-1">
-        <p className="font-bold">
-          Vote{' '}
-          {open === undefined ? (
-            '…'
-          ) : open ? (
-            <span className="text-success">ouvert</span>
-          ) : (
-            <span className="text-error">fermé</span>
-          )}
-        </p>
-      </div>
-      <label className="flex items-center gap-3 text-sm font-medium">
-        <input
-          type="checkbox"
-          role="switch"
-          className="toggle toggle-success"
-          checked={open ?? false}
-          disabled={open === undefined || update.isPending}
-          onChange={(event) => update.mutate({ open: event.target.checked })}
-        />
-        {open ? 'Fermer le vote' : 'Ouvrir le vote'}
-      </label>
+    <div className="well grid lg:grid-cols-2 lg:divide-x lg:divide-rule-2 max-lg:divide-y max-lg:divide-rule-2">
+      <DataSettings />
+      <VoteSettings />
     </div>
   )
 }
 
-// Freezes or unfreezes the osu! data now. It also freezes at its date: the
-// switch follows.
-export function FreezeSwitch() {
+const onError = (error: Error) => toast.error(error.message)
+
+function DataSettings() {
   const queryClient = useQueryClient()
   const sync = useSyncStatus()
   const status = sync.status
   const pendingFinalSync = status?.frozen === true && !status.frozenAt
-  // Re-read until the final sync is done.
+  useRefetchAt(status?.freezeAt, ['vote-status', 'sync-status'])
   useEffect(() => {
     if (!pendingFinalSync) {
       return
@@ -74,63 +36,18 @@ export function FreezeSwitch() {
     )
     return () => clearInterval(timer)
   }, [pendingFinalSync, queryClient])
-  const update = useMutation({
+
+  const toggle = useMutation({
     mutationFn: api.updateFreeze,
     onSuccess: (next) => {
       queryClient.setQueryData(['sync-status'], next)
       void queryClient.invalidateQueries({ queryKey: ['players'] })
-      // Freezing opens the vote.
       void queryClient.invalidateQueries({ queryKey: ['vote-status'] })
       toast.success(next.frozen ? 'Données figées.' : 'Données dégelées.')
     },
-    onError: (error) => toast.error(error.message),
+    onError,
   })
-  return (
-    <div className="well flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-5">
-      <div className="space-y-1">
-        <p className="font-bold">
-          Data{' '}
-          {status === undefined ? (
-            '…'
-          ) : status.frozen ? (
-            <span className="text-error">freeze</span>
-          ) : (
-            <span className="text-success">mises à jour</span>
-          )}
-        </p>
-        <p className="text-sm text-ink-2">
-          {pendingFinalSync
-            ? 'Dernière synchro en cours…'
-            : status?.frozenAt
-              ? `Figées le ${formatDateTime(status.frozenAt)}.`
-              : ''}
-        </p>
-      </div>
-      <label className="flex items-center gap-3 text-sm font-medium">
-        <input
-          type="checkbox"
-          role="switch"
-          className="toggle toggle-error"
-          checked={status?.frozen ?? false}
-          disabled={status === undefined || update.isPending}
-          onChange={(event) => update.mutate({ frozen: event.target.checked })}
-        />
-        {status?.frozen ? 'Dégeler' : 'Figer maintenant'}
-      </label>
-    </div>
-  )
-}
-
-// The dates the data freezes (and the vote opens) and the vote closes.
-export function ScheduleAdmin() {
-  const queryClient = useQueryClient()
-  const sync = useSyncStatus()
-  const vote = useQuery({
-    queryKey: ['vote-status'],
-    queryFn: api.voteStatus,
-  })
-  const onError = (error: Error) => toast.error(error.message)
-  const freeze = useMutation({
+  const schedule = useMutation({
     mutationFn: (freezeAt: string | null) => api.updateFreeze({ freezeAt }),
     onSuccess: (next) => {
       queryClient.setQueryData(['sync-status'], next)
@@ -143,7 +60,63 @@ export function ScheduleAdmin() {
     },
     onError,
   })
-  const close = useMutation({
+  const frozen = status?.frozen ?? false
+
+  return (
+    <Setting
+      title="Données osu!"
+      state={status === undefined ? '…' : frozen ? 'Figées' : 'Mises à jour'}
+      stateClass={frozen ? 'text-error' : 'text-success'}
+      detail={
+        pendingFinalSync
+          ? 'Dernière synchro en cours…'
+          : status?.frozenAt
+            ? `Figées le ${formatDateTime(status.frozenAt)}.`
+            : 'Synchro automatique toutes les 6 h.'
+      }
+      action={
+        <ConfirmButton
+          className="btn btn-outline bg-paper"
+          disabled={status === undefined || toggle.isPending}
+          title={frozen ? 'Dégeler les données ?' : 'Figer les données ?'}
+          description={
+            frozen
+              ? 'Les stats osu! recommenceront à être mises à jour.'
+              : 'Les stats osu! ne seront plus mises à jour et le vote s’ouvrira.'
+          }
+          confirmLabel={frozen ? 'Dégeler' : 'Figer maintenant'}
+          onConfirm={() => toggle.mutate({ frozen: !frozen })}
+        >
+          {frozen ? 'Dégeler' : 'Figer maintenant'}
+        </ConfirmButton>
+      }
+    >
+      <DateSetting
+        label="Gel des données et ouverture du vote"
+        saved={status?.freezeAt}
+        pending={schedule.isPending}
+        onSave={(date) => schedule.mutate(date)}
+      />
+    </Setting>
+  )
+}
+
+function VoteSettings() {
+  const queryClient = useQueryClient()
+  const vote = useQuery({
+    queryKey: ['vote-status'],
+    queryFn: api.voteStatus,
+  })
+  useRefetchAt(vote.data?.closeAt, ['vote-status'])
+  const toggle = useMutation({
+    mutationFn: api.updateVoteStatus,
+    onSuccess: (next) => {
+      queryClient.setQueryData(['vote-status'], next)
+      toast.success(next.open ? 'Vote ouvert.' : 'Vote fermé.')
+    },
+    onError,
+  })
+  const schedule = useMutation({
     mutationFn: (closeAt: string | null) => api.updateVoteStatus({ closeAt }),
     onSuccess: (next) => {
       queryClient.setQueryData(['vote-status'], next)
@@ -155,25 +128,79 @@ export function ScheduleAdmin() {
     },
     onError,
   })
+  const open = vote.data?.open
+
   return (
-    <div className="well grid gap-x-8 gap-y-6 p-5 lg:grid-cols-2">
-      <DateSetting
-        label="Freeze de la data + Ouverture du vote"
-        saved={sync.status?.freezeAt}
-        pending={freeze.isPending}
-        onSave={(date) => freeze.mutate(date)}
-      />
+    <Setting
+      title="Vote"
+      state={open === undefined ? '…' : open ? 'Ouvert' : 'Fermé'}
+      stateClass={open ? 'text-success' : 'text-error'}
+      detail={
+        vote.data?.closeAt
+          ? `Fermeture prévue le ${formatDateTime(vote.data.closeAt)}.`
+          : 'Aucune fermeture prévue.'
+      }
+      action={
+        <ConfirmButton
+          className="btn btn-outline bg-paper"
+          disabled={open === undefined || toggle.isPending}
+          title={open ? 'Fermer le vote ?' : 'Ouvrir le vote ?'}
+          description={
+            open
+              ? 'Plus aucun bulletin ne pourra être envoyé ni modifié.'
+              : 'Les votants pourront envoyer leur bulletin.'
+          }
+          confirmLabel={open ? 'Fermer le vote' : 'Ouvrir le vote'}
+          onConfirm={() => toggle.mutate({ open: !open })}
+        >
+          {open ? 'Fermer le vote' : 'Ouvrir le vote'}
+        </ConfirmButton>
+      }
+    >
       <DateSetting
         label="Clôture du vote"
         saved={vote.data?.closeAt}
-        pending={close.isPending}
-        onSave={(date) => close.mutate(date)}
+        pending={schedule.isPending}
+        onSave={(date) => schedule.mutate(date)}
       />
-    </div>
+    </Setting>
   )
 }
 
-// One planned date: picked, then saved or cleared.
+function Setting({
+  title,
+  state,
+  stateClass,
+  detail,
+  action,
+  children,
+}: {
+  title: string
+  state: string
+  stateClass: string
+  detail: string
+  action: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="space-y-5 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg">
+            {title}{' '}
+            <span className={cn('ml-1 font-sans text-base font-bold', stateClass)}>
+              {state}
+            </span>
+          </h2>
+          <p className="text-sm text-ink-2">{detail}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
 function DateSetting({
   label,
   saved,
@@ -181,12 +208,10 @@ function DateSetting({
   onSave,
 }: {
   label: string
-  // undefined while loading, null when no date is planned.
   saved: string | null | undefined
   pending: boolean
   onSave: (date: string | null) => void
 }) {
-  // The date being edited; undefined shows the saved one.
   const [draft, setDraft] = useState<Date | null | undefined>(undefined)
   const savedDate = saved ? new Date(saved) : null
   const shown = draft === undefined ? savedDate : draft
@@ -195,38 +220,39 @@ function DateSetting({
     (draft?.getTime() ?? null) !== (savedDate?.getTime() ?? null)
   return (
     <form
-      className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault()
         onSave(shown ? shown.toISOString() : null)
         setDraft(undefined)
       }}
     >
-      <p className="text-sm font-bold">{label}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-bold">{label}</legend>
         <DateTimePicker
           value={shown}
           onChange={setDraft}
           disabled={saved === undefined || pending}
         />
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={!changed || pending}
-        >
-          Enregistrer
-        </button>
-        {shown && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={pending}
-            onClick={() => setDraft(null)}
+            type="submit"
+            className="btn btn-primary btn-sm"
+            disabled={!changed || pending}
           >
-            Retirer la date
+            Enregistrer la date
           </button>
-        )}
-      </div>
+          {shown && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={pending}
+              onClick={() => setDraft(null)}
+            >
+              Retirer la date
+            </button>
+          )}
+        </div>
+      </fieldset>
     </form>
   )
 }

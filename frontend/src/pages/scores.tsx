@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Pagination } from '@/components/pagination'
 import { ScoreList } from '@/components/score-list'
+import { ScrollingToggle } from '@/components/scrolling-toggle'
 import { api, PAGE_SIZE } from '@/lib/api'
 
 export function ScoresPage() {
@@ -9,7 +10,6 @@ export function ScoresPage() {
   const { data, isPending, error } = useQuery({
     queryKey: ['scores', page],
     queryFn: () => api.topScores(page * PAGE_SIZE),
-    // The page stays shown while the next one loads.
     placeholderData: keepPreviousData,
   })
   const pagination = data && (
@@ -24,10 +24,13 @@ export function ScoresPage() {
   )
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-page">Top plays 2026</h1>
-        {pagination}
+        <h1 className="text-page max-md:sr-only">Scores</h1>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 max-md:w-full max-md:gap-x-2">
+          <ScrollingToggle />
+          <div className="ml-auto max-md:[&_nav]:gap-0">{pagination}</div>
+        </div>
       </div>
 
       {error && <p className="text-error">{error.message}</p>}
@@ -42,10 +45,20 @@ export function ScoresPage() {
         <ScoreList
           scores={data.items}
           start={page * PAGE_SIZE + 1}
-          emptyLabel="Aucune play trouvée."
+          emptyLabel="Aucun play pour le moment."
         />
       )}
-      {pagination}
+      {data && (
+        <Pagination
+          label="Pages, bas de liste"
+          page={page}
+          total={data.total}
+          onChange={(next) => {
+            setPage(next)
+            window.scrollTo({ top: 0 })
+          }}
+        />
+      )}
     </div>
   )
 }

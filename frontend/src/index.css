@@ -2,10 +2,73 @@
 @import "./tokens.css";
 @import "./base.css" layer(base);
 
-/* daisyUI's built-in themes: dark (default) and light, picked by next-themes
-   through data-theme. The site's colour tokens read their variables. */
 @plugin "daisyui" {
-  themes: light, dark --default;
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "light";
+  --color-base-100: oklch(98.5% 0.004 260);
+  --color-base-200: oklch(95.5% 0.01 260);
+  --color-base-300: oklch(91% 0.018 260);
+  --color-base-content: oklch(24% 0.035 265);
+  --color-primary: oklch(46% 0.13 262);
+  --color-primary-content: oklch(99% 0.005 260);
+  --color-secondary: oklch(24% 0.035 265);
+  --color-secondary-content: oklch(98% 0.006 260);
+  --color-accent: oklch(52% 0.13 27);
+  --color-accent-content: oklch(99% 0.005 20);
+  --color-neutral: oklch(32% 0.035 265);
+  --color-neutral-content: oklch(97% 0.008 260);
+  --color-info: oklch(48% 0.09 245);
+  --color-info-content: oklch(99% 0.005 245);
+  --color-success: oklch(48% 0.09 155);
+  --color-success-content: oklch(99% 0.01 152);
+  --color-warning: oklch(79% 0.1 75);
+  --color-warning-content: oklch(22% 0.06 75);
+  --color-error: oklch(50% 0.14 27);
+  --color-error-content: oklch(99% 0.005 20);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: oklch(19% 0.022 265);
+  --color-base-200: oklch(23% 0.028 265);
+  --color-base-300: oklch(28.5% 0.034 265);
+  --color-base-content: oklch(96% 0.012 260);
+  --color-primary: oklch(52% 0.13 262);
+  --color-primary-content: oklch(99% 0.005 260);
+  --color-secondary: oklch(95% 0.01 260);
+  --color-secondary-content: oklch(20% 0.06 265);
+  --color-accent: oklch(57% 0.13 27);
+  --color-accent-content: oklch(99% 0.005 20);
+  --color-neutral: oklch(32% 0.032 265);
+  --color-neutral-content: oklch(97% 0.008 260);
+  --color-info: oklch(75% 0.08 245);
+  --color-info-content: oklch(18% 0.05 250);
+  --color-success: oklch(79% 0.11 155);
+  --color-success-content: oklch(20% 0.06 152);
+  --color-warning: oklch(82% 0.1 80);
+  --color-warning-content: oklch(22% 0.06 80);
+  --color-error: oklch(73% 0.12 22);
+  --color-error-content: oklch(18% 0.07 22);
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
 }
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
@@ -17,24 +80,21 @@
 }
 
 @layer components {
-  /* Heads and big figures: the theme's font, bold. */
   .font-display {
     font-weight: var(--display-weight);
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
+    word-spacing: 0.08em;
   }
-  /* A rule over a run of rows, hairlines between them. */
   .ruled {
     border-top: var(--rule-hair) solid var(--color-rule-2);
   }
   .ruled > * + * {
     border-top: var(--rule-hair) solid var(--color-rule);
   }
-  /* The one stepped surface: a lighter paper, no outline. */
   .well {
     background: var(--color-paper-2);
     border-radius: var(--radius-box);
   }
-  /* Secondary action: ink with a red underline. */
   .link-spot {
     color: var(--color-ink);
     text-decoration: underline;
@@ -45,5 +105,279 @@
   }
   .link-spot:hover {
     text-decoration-color: var(--color-ink);
+  }
+}
+
+.podium-winner::before {
+  content: '';
+  position: absolute;
+  inset: -4rem -55% 1rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--medal-gold) 6%, transparent), color-mix(in oklab, var(--medal-gold) 2%, transparent) 55%, transparent);
+}
+
+@media (prefers-contrast: more) {
+  .podium-winner::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .podium-winner::before {
+    animation: podium-glow 500ms cubic-bezier(0.34, 1.45, 0.64, 1) calc(var(--podium-delay) + 250ms) both;
+  }
+  .podium-step {
+    animation: podium-rise 450ms cubic-bezier(0.22, 1, 0.36, 1) var(--podium-delay) both;
+  }
+  .podium-players {
+    animation: podium-land 500ms cubic-bezier(0.34, 1.45, 0.64, 1) calc(var(--podium-delay) + 250ms) both;
+  }
+}
+
+@keyframes podium-rise {
+  from {
+    clip-path: inset(100% 0 0 0);
+    transform: translateY(1rem);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes podium-land {
+  from {
+    opacity: 0;
+    transform: translateY(-1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes podium-glow {
+  from {
+    opacity: 0;
+    transform: translateY(-1.25rem) scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ladder-bar {
+    transform-origin: left;
+    animation: ladder-bar 220ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+  }
+  .ladder-points {
+    animation: ladder-points 220ms ease-out both;
+  }
+}
+
+@keyframes ladder-bar {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ladder-points {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tiroir {
+  background-color: color-mix(in oklab, var(--color-base-200) 66%, transparent);
+  backdrop-filter: blur(14px) saturate(160%);
+  background-image:
+    radial-gradient(90% 40% at 100% 0%, var(--light-blue), transparent),
+    radial-gradient(90% 40% at 0% 100%, var(--light-red), transparent);
+}
+
+.tiroir-bandes {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tiroir-bandes span {
+  position: absolute;
+  inset-block: 0;
+  left: -15%;
+  width: 130%;
+  transform: translateX(130%) skewX(-8deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] .tiroir-bandes span {
+    animation: tiroir-bande 500ms cubic-bezier(0.35, 0.15, 0.65, 0.85) both;
+  }
+  dialog[open] .tiroir-bandes span:nth-child(2) {
+    animation-delay: 70ms;
+  }
+  dialog[open] .tiroir-bandes span:nth-child(3) {
+    animation-delay: 140ms;
+  }
+  dialog[open] .tiroir-entree {
+    animation: tiroir-entree 360ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  dialog[open] .tiroir-drapeau {
+    transform-origin: left;
+    animation: ladder-bar 300ms 660ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+  }
+  dialog[open] .tiroir-fermer svg {
+    animation: tiroir-fermer 420ms 300ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tiroir {
+    background-image: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .tiroir {
+    background-color: var(--color-base-200);
+    backdrop-filter: none;
+  }
+}
+
+@keyframes tiroir-bande {
+  from {
+    transform: translateX(130%) skewX(-8deg);
+  }
+  to {
+    transform: translateX(-130%) skewX(-8deg);
+  }
+}
+
+@keyframes tiroir-entree {
+  from {
+    opacity: 0;
+    transform: translateX(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes tiroir-fermer {
+  from {
+    transform: rotate(-135deg) scale(0.4);
+  }
+  to {
+    transform: rotate(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tournoi-entree {
+    animation: tiroir-entree 300ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-drapeau {
+    transform-origin: left;
+    animation: ladder-bar 300ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
+  }
+}
+
+.puce-coche {
+  display: none;
+}
+
+@media (width < 48rem) {
+  .puce {
+    position: relative;
+    min-height: 2.75rem;
+    justify-content: center;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--color-rule-2);
+    border-radius: 999px;
+    color: var(--color-ink-2);
+  }
+
+  .puce .toggle {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .puce:has(:checked) {
+    border-color: var(--color-primary);
+    background-color: color-mix(in oklab, var(--color-primary) 28%, transparent);
+    color: var(--color-ink);
+  }
+
+  .puce:has(:checked) .puce-coche {
+    display: block;
+  }
+
+  .puce:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+.badge-carte {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.55),
+    0 3px 10px rgb(0 0 0 / 0.75);
+}
+
+.badge-carte::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.75) 50%, transparent 70%);
+  translate: -110% 0;
+}
+
+@keyframes badge-reflet {
+  0% {
+    translate: -110% 0;
+  }
+  30%,
+  100% {
+    translate: 110% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .badge-carte {
+    transition: scale 200ms cubic-bezier(0.34, 1.45, 0.64, 1);
+  }
+
+  .badge-reflet::after {
+    animation: badge-reflet 2.8s ease-out 500ms infinite;
+  }
+
+  .group:hover .badge-carte {
+    scale: 1.04;
   }
 }

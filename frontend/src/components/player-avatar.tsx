@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
-// A daisyUI avatar: the osu! picture, or the initial when it fails to load.
 export function PlayerAvatar({
   username,
   avatarUrl,
@@ -16,7 +15,7 @@ export function PlayerAvatar({
     <span
       className={cn(
         'avatar size-8 shrink-0 overflow-hidden rounded-full bg-base-300',
-        failed && 'avatar-placeholder',
+        failed && 'items-center justify-center',
         className,
       )}
     >

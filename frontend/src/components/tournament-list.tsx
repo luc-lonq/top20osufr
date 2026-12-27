@@ -1,23 +1,13 @@
 import { Link } from 'react-router'
 import type { Player, PlayerTournament } from '@/lib/api'
-import { formatPlace, formatPlacement } from '@/lib/format'
+import { formatPlacement } from '@/lib/format'
 
-// Matches the tournaments page's choice for the national teams.
 const WORLD_CUPS_SLUG = 'equipes-de-france'
 
-// "1er", "5e-6e", or out in the qualifiers.
 function placementLabel(placement: PlayerTournament['placement']): string {
-  if (!placement) {
-    return 'Éliminé en qualifications'
-  }
-  const [from, to] = placement
-  return from === to
-    ? formatPlace(from)
-    : `${formatPlace(from)}-${formatPlace(to)}`
+  return placement ? formatPlacement(placement) : 'Éliminé en qualifications'
 }
 
-// A player's national team selections, then French tournaments of the
-// year, one row each.
 export function TournamentList({
   tournaments,
   worldCups = [],
@@ -48,7 +38,7 @@ export function TournamentList({
             </Link>
             <p className="text-sm text-ink-2">Équipe de France</p>
           </div>
-          <p className="text-lg font-medium sm:text-right">
+          <p className="text-base font-medium sm:text-right">
             {formatPlacement(cup.placement)}
           </p>
         </li>
@@ -72,7 +62,7 @@ export function TournamentList({
             <div className="sm:text-right">
               <p
                 className={
-                  podium ? 'text-lg font-semibold' : 'text-lg font-medium'
+                  podium ? 'font-semibold' : 'font-medium'
                 }
               >
                 {placementLabel(tournament.placement)}

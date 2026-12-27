@@ -5,71 +5,47 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmButton } from '@/components/confirm-button'
 import { CountryFlag } from '@/components/country-flag'
 import { Pagination } from '@/components/pagination'
-import { api, PAGE_SIZE } from '@/lib/api'
+import { api, PAGE_SIZE, type AdminBallot } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// Deletes every ballot, after a confirmation.
+const onError = (error: Error) => toast.error(error.message)
+
 function ClearBallots({ total }: { total: number }) {
   const queryClient = useQueryClient()
-  const dialog = useRef<HTMLDialogElement>(null)
   const clear = useMutation({
     mutationFn: api.clearBallots,
     onSuccess: ({ deleted }) => {
-      dialog.current?.close()
       queryClient.invalidateQueries({ queryKey: ['ballots'] })
       queryClient.invalidateQueries({ queryKey: ['results'] })
       toast.success(`${deleted} bulletin(s) supprimé(s).`)
     },
-    onError: (error) => toast.error(error.message),
+    onError,
   })
   return (
-    <>
-      <button
-        className="btn btn-error btn-outline btn-sm"
-        onClick={() => dialog.current?.showModal()}
-      >
-        <TrashIcon />
-        Supprimer tous les bulletins
-      </button>
-      <dialog ref={dialog} className="modal" aria-labelledby="clear-title">
-        <div className="modal-box space-y-4">
-          <h2 id="clear-title" className="text-xl">
-            Supprimer les {total} bulletins ?
-          </h2>
-          <p className="text-ink-2">
-            Tous les votes seront définitivement effacés, ceux exclus compris.
-            C’est irréversible.
-          </p>
-          <div className="modal-action">
-            <form method="dialog">
-              <button className="btn btn-ghost">Annuler</button>
-            </form>
-            <button
-              className="btn btn-error"
-              disabled={clear.isPending}
-              onClick={() => clear.mutate()}
-            >
-              {clear.isPending ? 'Suppression…' : 'Tout supprimer'}
-            </button>
-          </div>
-        </div>
-        <form method="dialog" className="modal-backdrop">
-          <button aria-label="Annuler">Annuler</button>
-        </form>
-      </dialog>
-    </>
+    <ConfirmButton
+      className="btn btn-error btn-outline btn-sm"
+      disabled={clear.isPending}
+      danger
+      title={`Supprimer les ${total} bulletins ?`}
+      description="Tous les votes seront définitivement effacés, ceux exclus compris. C’est irréversible."
+      confirmLabel="Tout supprimer"
+      onConfirm={() => clear.mutate()}
+    >
+      <TrashIcon />
+      {clear.isPending ? 'Suppression…' : 'Supprimer tous les bulletins'}
+    </ConfirmButton>
   )
 }
 
 export function BallotsAdmin() {
   const queryClient = useQueryClient()
   const [page, setPage] = useState(0)
-  // Oldest first.
   const ballots = useQuery({
     queryKey: ['ballots', page],
     queryFn: () => api.ballots(page * PAGE_SIZE),
@@ -82,7 +58,7 @@ export function BallotsAdmin() {
       queryClient.invalidateQueries({ queryKey: ['ballots'] })
       queryClient.invalidateQueries({ queryKey: ['results'] })
     },
-    onError: (error) => toast.error(error.message),
+    onError,
   })
 
   if (ballots.isPending) {
@@ -92,10 +68,11 @@ export function BallotsAdmin() {
     return <p className="text-error">{ballots.error.message}</p>
   }
   const { items: list, total } = ballots.data
-  const pagination = (
+  const pagination = (label: string) => (
     <Pagination
       page={page}
       total={total}
+      label={label}
       onChange={(next) => {
         setPage(next)
         window.scrollTo({ top: 0 })
@@ -104,7 +81,7 @@ export function BallotsAdmin() {
   )
 
   if (total === 0) {
-    return <p className="py-8 text-ink-3">Aucun bulletin pour l’instant.</p>
+    return <p className="py-8 text-ink-2">Aucun bulletin pour l’instant.</p>
   }
 
   return (
@@ -113,74 +90,86 @@ export function BallotsAdmin() {
         <p className="text-sm text-ink-2">
           <span className="font-bold text-ink">{total}</span> bulletin(s)
         </p>
+        {pagination('Pages de bulletins')}
         <ClearBallots total={total} />
       </div>
-      {pagination}
-      <ol className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <ol className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] items-start gap-3">
         {list.map((ballot) => (
-          <li
+          <BallotCard
             key={ballot.id}
-            className={cn(
-              'rounded-box bg-paper-2 p-4',
-              ballot.excluded && 'opacity-55',
-            )}
-          >
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <a
-                  href={`https://osu.ppy.sh/users/${ballot.voterId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 font-bold underline-offset-4 hover:underline"
-                >
-                  <CountryFlag countryCode={ballot.voterCountryCode} />
-                  {ballot.voterUsername}
-                </a>
-                <span className="text-sm text-ink-3">
-                  {formatDate(ballot.updatedAt)}
-                </span>
-              </div>
-              <label className="flex items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="toggle toggle-sm toggle-primary"
-                  checked={!ballot.excluded}
-                  onChange={(event) =>
-                    setExcluded.mutate({
-                      id: ballot.id,
-                      excluded: !event.target.checked,
-                    })
-                  }
-                />
-                {ballot.excluded ? 'Exclu' : 'Compté'}
-              </label>
-            </div>
-
-            <ol className="mt-3">
-              {[...ballot.entries]
-                .sort((a, b) => b.points - a.points)
-                .map((entry, index) => (
-                  <li
-                    key={entry.playerId}
-                    className="flex items-baseline gap-2 border-b border-rule py-1.5 text-sm"
-                  >
-                    <span className="w-5 shrink-0 text-right text-ink-3">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">
-                      {entry.username ?? `#${entry.playerId}`}
-                    </span>
-                    <span className="shrink-0 text-xs text-ink-3">
-                      {entry.points} pts
-                    </span>
-                  </li>
-                ))}
-            </ol>
-          </li>
+            ballot={ballot}
+            onExcludedChange={(excluded) =>
+              setExcluded.mutate({ id: ballot.id, excluded })
+            }
+          />
         ))}
       </ol>
-      {pagination}
+      {pagination('Pages de bulletins, bas de liste')}
     </div>
+  )
+}
+
+function BallotCard({
+  ballot,
+  onExcludedChange,
+}: {
+  ballot: AdminBallot
+  onExcludedChange: (excluded: boolean) => void
+}) {
+  return (
+    <li
+      className={cn(
+        'rounded-box p-4',
+        ballot.excluded ? 'border border-dashed border-rule-2' : 'bg-paper-2',
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-base">
+          <a
+            href={`https://osu.ppy.sh/users/${ballot.voterId}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 underline-offset-4 hover:underline"
+          >
+            <CountryFlag countryCode={ballot.voterCountryCode} />
+            {ballot.voterUsername}
+            <span className="sr-only">(page osu!, nouvel onglet)</span>
+          </a>
+        </h2>
+        <span className="shrink-0 text-xs text-ink-2">
+          {formatDate(ballot.updatedAt)}
+        </span>
+      </div>
+      <label className="mt-2 flex items-center gap-2 text-sm font-medium">
+        <input
+          type="checkbox"
+          role="switch"
+          className="toggle toggle-sm toggle-primary"
+          checked={!ballot.excluded}
+          onChange={(event) => onExcludedChange(!event.target.checked)}
+        />
+        {ballot.excluded ? 'Exclu du résultat' : 'Compté dans le résultat'}
+      </label>
+      <ol className={cn('mt-2', ballot.excluded && 'text-ink-3')}>
+        {[...ballot.entries]
+          .sort((a, b) => b.points - a.points)
+          .map((entry, index) => (
+            <li
+              key={entry.playerId}
+              className="flex items-baseline gap-2 border-t border-rule py-0.5 text-sm"
+            >
+              <span aria-hidden className="w-7 shrink-0 text-right text-ink-2">
+                #{index + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {entry.username ?? `Joueur ${entry.playerId}`}
+              </span>
+              <span className="shrink-0 text-xs text-ink-2">
+                {entry.points} {entry.points > 1 ? 'pts' : 'pt'}
+              </span>
+            </li>
+          ))}
+      </ol>
+    </li>
   )
 }

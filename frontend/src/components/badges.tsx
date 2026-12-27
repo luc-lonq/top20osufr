@@ -1,3 +1,4 @@
+import { useTitleScrolling } from '@/hooks/use-title-scrolling'
 import type { PlayerBadge } from '@/lib/api'
 import { formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -59,14 +60,15 @@ export function BadgeList({ badges }: { badges: PlayerBadge[] }) {
 
 // Small images only, for the player cards.
 export function BadgeStrip({ badges }: { badges: PlayerBadge[] }) {
+  const [animated] = useTitleScrolling()
   if (badges.length === 0) {
     return null
   }
   return (
     <ul className="relative z-10 flex flex-wrap gap-1.5">
       {badges.map((badge) => (
-        <li key={badge.imageUrl}>
-          <BadgeLink badge={badge}>
+        <li key={badge.imageUrl} className={cn('badge-carte', animated && 'badge-reflet')}>
+          <BadgeLink badge={badge} className="block">
             <img
               src={badge.imageUrl}
               alt={badge.description}

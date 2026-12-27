@@ -1,5 +1,5 @@
 import { CalendarBlankIcon } from '@phosphor-icons/react'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { DayPicker } from 'react-day-picker'
 import { fr } from 'react-day-picker/locale'
 import { fromParisTime, toParisTime } from '@/lib/paris-time'
@@ -8,9 +8,13 @@ const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5)
 const pad = (n: number) => String(n).padStart(2, '0')
 
-// A date and time in French time (Europe/Paris), whatever the browser's
-// time zone: daisyUI's react-day-picker calendar in a popover for the day,
-// two selects for the time. null: no date.
+function parisOffset(date: Date) {
+  const p = toParisTime(date)
+  const local = Date.UTC(p.year, p.month, p.day, p.hour, p.minute)
+  const hours = Math.round((local - date.getTime()) / 3_600_000)
+  return `UTC+${hours}`
+}
+
 export function DateTimePicker({
   value,
   onChange,
@@ -20,11 +24,18 @@ export function DateTimePicker({
   onChange: (value: Date | null) => void
   disabled?: boolean
 }) {
-  // useId gives «r1»-like ids, not valid in an anchor name.
   const id = `dtp-${useId().replace(/[^a-zA-Z0-9]/g, '')}`
+  const [now] = useState(() => new Date())
   const parts = value ? toParisTime(value) : null
-  // The calendar works on local dates: this one only stands for the day.
   const day = parts ? new Date(parts.year, parts.month, parts.day) : undefined
+
+  const dayLabel = day
+    ? day.toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : 'Aucune date'
 
   const set = (changes: Partial<NonNullable<typeof parts>>) => {
     if (!parts) {
@@ -43,16 +54,11 @@ export function DateTimePicker({
         popoverTarget={id}
         className="input w-48 cursor-pointer bg-paper"
         style={{ anchorName: `--${id}` } as React.CSSProperties}
+        aria-label={`Date : ${dayLabel}`}
         disabled={disabled}
       >
         <CalendarBlankIcon className="size-4 shrink-0 text-ink-3" />
-        {day
-          ? day.toLocaleDateString('fr-FR', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })
-          : 'Aucune date'}
+        {dayLabel}
       </button>
       <div
         popover="auto"
@@ -61,8 +67,6 @@ export function DateTimePicker({
         style={{ positionAnchor: `--${id}` } as React.CSSProperties}
       >
         <DayPicker
-          // Remounted on another month, so it opens on the chosen date's
-          // month (defaultMonth only counts at mount).
           key={day ? `${day.getFullYear()}-${day.getMonth()}` : 'none'}
           className="react-day-picker"
           mode="single"
@@ -103,7 +107,6 @@ export function DateTimePicker({
         <select
           aria-label="Minutes"
           className="select w-20 bg-paper"
-          // Minutes set elsewhere show the 5-minute step below them.
           value={(parts?.minute ?? 0) - ((parts?.minute ?? 0) % 5)}
           disabled={disabled || !parts}
           onChange={(event) => set({ minute: Number(event.target.value) })}
@@ -114,7 +117,9 @@ export function DateTimePicker({
             </option>
           ))}
         </select>
-        <span className="text-sm text-ink-3">heure de France</span>
+        <span className="text-sm text-ink-2">
+          {parisOffset(value ?? now)}
+        </span>
       </div>
     </div>
   )

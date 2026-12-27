@@ -1,25 +1,23 @@
+import { CheckIcon } from '@phosphor-icons/react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Pagination } from '@/components/pagination'
 import { PlayerCard } from '@/components/player-card'
+import { ScrollingToggle } from '@/components/scrolling-toggle'
 import { SearchField } from '@/components/search-field'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
-import { api, PAGE_SIZE } from '@/lib/api'
+import { PAGE_SIZE } from '@/lib/api'
+import { formatNumber } from '@/lib/format'
+import { fetchPlayersPage } from '@/lib/players-page'
 
 export function PlayersPage() {
   const [votableOnly, setVotableOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const query = useDebouncedValue(search.trim())
-  // By pp.
   const { data, isPending, error } = useQuery({
     queryKey: ['players', 'page', votableOnly, query, page],
-    queryFn: () =>
-      api.players(page * PAGE_SIZE, {
-        votableOnly,
-        search: query || undefined,
-      }),
-    // The last results stay shown while the next ones load.
+    queryFn: () => fetchPlayersPage(page, votableOnly, query),
     placeholderData: keepPreviousData,
   })
   const shown = data?.items ?? []
@@ -35,10 +33,12 @@ export function PlayersPage() {
   )
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-3">
-        <h1 className="text-page">Joueurs</h1>
-      </div>
+    <div className="space-y-5">
+      <h1 className="text-page max-md:sr-only">Joueurs</h1>
+      <p role="status" className="sr-only">
+        {data &&
+          `${formatNumber(data.total)} joueur${data.total > 1 ? 's' : ''}`}
+      </p>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <SearchField
@@ -50,41 +50,60 @@ export function PlayersPage() {
           label="Chercher un joueur"
           placeholder="Chercher un joueur"
         />
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            role="switch"
-            className="toggle toggle-sm toggle-primary"
-            checked={votableOnly}
-            onChange={(event) => {
-              setVotableOnly(event.target.checked)
-              setPage(0)
-            }}
-          />
-          Éligibles seulement
-        </label>
-        <div className="ml-auto">{pagination}</div>
+        <div className="grid w-full grid-cols-2 gap-2 md:contents">
+          <label className="puce flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              role="switch"
+              className="toggle toggle-sm toggle-primary"
+              checked={votableOnly}
+              onChange={(event) => {
+                setVotableOnly(event.target.checked)
+                setPage(0)
+              }}
+            />
+            <CheckIcon aria-hidden weight="bold" className="puce-coche" />
+            Éligibles seulement
+          </label>
+          <ScrollingToggle />
+        </div>
+        <div className="w-full md:ml-auto md:w-auto">{pagination}</div>
       </div>
 
       {error && <p className="text-error">{error.message}</p>}
-
-      <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-        {isPending &&
-          Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="skeleton h-60 w-full" />
+      {isPending && <div className="skeleton h-96 w-full" />}
+      {shown.length > 0 && (
+        <ol
+          aria-label="Liste des joueurs"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] sm:gap-3"
+        >
+          {shown.map((player, index) => (
+            <li key={player.id}>
+              <PlayerCard
+                player={player}
+                position={player.position ?? page * PAGE_SIZE + index + 1}
+              />
+            </li>
           ))}
-        {shown.map((player, index) => (
-          <PlayerCard
-            key={player.id}
-            player={player}
-            position={player.position ?? page * PAGE_SIZE + index + 1}
-          />
-        ))}
-      </div>
-      {data && shown.length === 0 && (
-        <p className="py-8 text-ink-3">Aucun joueur ne correspond.</p>
+        </ol>
       )}
-      {pagination}
+      {data && shown.length === 0 && (
+        <p className="py-8 text-ink-3">
+          Aucun joueur ne correspond. Essaie un autre pseudo ou retire le
+          filtre.
+        </p>
+      )}
+      {data && (
+        <Pagination
+          label="Pages, bas de liste"
+          page={page}
+          total={data.total}
+          onChange={(next) => {
+            setPage(next)
+            window.scrollTo({ top: 0 })
+          }}
+        />
+      )}
     </div>
   )
 }

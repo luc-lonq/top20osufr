@@ -1,18 +1,23 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useParams } from 'react-router'
 import { BadgeList } from '@/components/badges'
 import { TournamentList } from '@/components/tournament-list'
+import { CountryFlag } from '@/components/country-flag'
 import { Delta } from '@/components/delta'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { ScoreList } from '@/components/score-list'
+import { ScrollingToggle } from '@/components/scrolling-toggle'
+import { TopRank } from '@/components/top-rank'
 import { api, type PlayerScores as Scores } from '@/lib/api'
 import { ppGain, rankGain } from '@/lib/evolution'
 import {
   formatNumber,
-  formatPlace,
   formatRank,
   territoryName,
 } from '@/lib/format'
+import { playerBadges } from '@/lib/manual-badges'
+import { cn } from '@/lib/utils'
 
 export function PlayerPage() {
   const id = Number(useParams().id)
@@ -34,200 +39,206 @@ export function PlayerPage() {
   const p = player.data
   const territory = territoryName(p.countryCode)
 
-  // Today against January 1st 2026.
-  const evolution = [
-    {
-      label: 'Rang global',
-      now: formatRank(p.globalRank),
-      before: p.previous ? formatRank(p.previous.globalRank) : null,
-      delta: <Delta value={rankGain(p.globalRank, p.previous?.globalRank)} />,
-    },
-    {
-      label: 'Rang pays',
-      // The rank is in osu!'s country: outside France, say which one.
-      now: (
-        <>
-          {formatRank(p.countryRank)}
-          {territory && (
-            <span className="ml-1.5 text-base font-normal text-ink-2">
-              ({territory})
-            </span>
-          )}
-        </>
-      ),
-      before: p.previous ? formatRank(p.previous.countryRank) : null,
-      delta: <Delta value={rankGain(p.countryRank, p.previous?.countryRank)} />,
-    },
+  const stats = [
     {
       label: 'pp',
       now: formatNumber(p.pp),
       before: p.previous?.pp != null ? formatNumber(p.previous.pp) : null,
-      delta: <Delta value={ppGain(p)} suffix="pp" />,
+      gain: ppGain(p),
+      suffix: 'pp',
+    },
+    {
+      label: 'Rang global',
+      now: formatRank(p.globalRank),
+      before: p.previous ? formatRank(p.previous.globalRank) : null,
+      gain: rankGain(p.globalRank, p.previous?.globalRank),
+    },
+    {
+      label: `Rang ${territory ?? 'France'}`,
+      now: formatRank(p.countryRank),
+      before: p.previous ? formatRank(p.previous.countryRank) : null,
+      gain: rankGain(p.countryRank, p.previous?.countryRank),
     },
   ]
 
   return (
-    <div className="space-y-14">
-      <div className="space-y-8">
-        <div className="flex flex-wrap items-center gap-6">
+    <div className="mx-auto max-w-5xl space-y-8">
+      <header
+        data-theme="dark"
+        className="relative isolate flex min-h-44 flex-col justify-end overflow-hidden rounded-box bg-paper-2 text-ink md:aspect-7/2"
+      >
+        {p.coverUrl && (
+          <img
+            src={p.coverUrl}
+            alt=""
+            className="absolute inset-0 -z-20 size-full object-cover opacity-80"
+          />
+        )}
+        <div className="absolute inset-0 -z-10 bg-linear-to-t from-paper-2 via-paper-2/70 to-transparent" />
+        <div className="flex flex-wrap items-center gap-4 p-5">
           <PlayerAvatar
             username={p.username}
             avatarUrl={p.avatarUrl}
-            className="size-24"
+            className="size-20"
           />
-          <div className="min-w-0 space-y-3">
+          <div className="min-w-0 space-y-1">
             <h1 className="text-page">{p.username}</h1>
-            <a
-              href={`https://osu.ppy.sh/users/${p.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="link-spot inline-block font-medium"
-            >
-              Profil osu!
-            </a>
-          </div>
-        </div>
-      </div>
-
-      {!p.votable && (
-        <div
-          role="alert"
-          className="alert alert-error alert-soft flex flex-col items-start gap-1"
-        >
-          <p className="font-bold">Ce joueur ne peut pas recevoir de vote</p>
-          <div>{p.ineligibilityReasons.join(', ')}</div>
-        </div>
-      )}
-
-      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
-        <section className="space-y-4" aria-labelledby="evolution-title">
-          <h2 id="evolution-title" className="text-2xl">
-            Depuis le 1er janvier 2026
-          </h2>
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-rule-2 text-sm text-ink-3">
-                <th scope="col" className="py-2 pr-4 font-normal">
-                  <span className="sr-only">Stat</span>
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right font-normal">
-                  Aujourd’hui
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right font-normal">
-                  1er janvier 2026
-                </th>
-                <th scope="col" className="py-2 text-right font-normal">
-                  Évolution
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {evolution.map((row) => (
-                <tr key={row.label} className="border-b border-rule">
-                  <th
-                    scope="row"
-                    className="py-4 pr-4 text-left font-normal text-ink-2"
-                  >
-                    {row.label}
-                  </th>
-                  <td className="py-4 pr-4 text-right text-xl font-semibold">
-                    {row.now}
-                  </td>
-                  <td className="py-4 pr-4 text-right text-ink-2">
-                    {row.before ?? 'pas classé'}
-                  </td>
-                  <td className="py-4 text-right [&>span]:text-base">
-                    {row.delta}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        <section aria-labelledby="season-title" className="space-y-4">
-          <h2 id="season-title" className="text-2xl">
-            Infos
-          </h2>
-          <dl className="border-t border-rule-2">
-            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
-              <dt className="text-ink-2">Plays en 2026</dt>
-              <dd className="text-xl font-semibold">
-                {formatNumber(p.yearPlayCount)}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
-              <dt className="text-ink-2">Vote</dt>
-              <dd
+            <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              <CountryFlag countryCode={p.countryCode} />
+              <a
+                href={`https://osu.ppy.sh/users/${p.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-4"
+              >
+                Profil osu!
+              </a>
+              <span
                 className={
-                  p.votable ? 'font-semibold' : 'font-semibold text-signal-text'
+                  p.votable ? 'text-ink-2' : 'font-bold text-signal-text'
                 }
               >
-                {p.votable ? 'Éligible' : 'Non éligible'}
-              </dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-4 border-b border-rule py-4">
-              <dt className="text-ink-2">Top 20 2025</dt>
-              <dd className="font-semibold">
-                {p.previousTopRank !== null
-                  ? formatPlace(p.previousTopRank)
-                  : 'Absent'}
-              </dd>
-            </div>
-          </dl>
-        </section>
-      </div>
+                {p.votable ? 'Éligible au vote' : 'Non éligible au vote'}
+              </span>
+            </p>
+            {!p.votable && (
+              <p className="text-sm text-ink-2">
+                {p.ineligibilityReasons.join(', ')}
+              </p>
+            )}
+          </div>
+        </div>
+      </header>
 
-      <section className="space-y-4" aria-labelledby="tournaments-title">
-        <h2 id="tournaments-title" className="text-2xl">
+      <section aria-labelledby="stats-title">
+        <h2 id="stats-title" className="sr-only">
+          Statistiques depuis le 1er janvier 2026
+        </h2>
+        <dl className="well grid grid-cols-2 gap-x-6 gap-y-4 px-5 py-4 md:grid-cols-5">
+          {stats.map((stat) => (
+            <Stat key={stat.label} label={stat.label}>
+              <dd className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-2xl font-bold">{stat.now}</span>
+                {stat.gain !== null && (
+                  <Delta value={stat.gain} suffix={stat.suffix} />
+                )}
+              </dd>
+              <dd className="text-xs text-ink-3">
+                {stat.before
+                  ? `${stat.before} au 1er janvier`
+                  : 'Pas classé au 1er janvier'}
+              </dd>
+            </Stat>
+          ))}
+          <Stat label="Playcount">
+            <dd className="text-2xl font-bold">
+              {formatNumber(p.yearPlayCount)}
+            </dd>
+          </Stat>
+          <Stat label="Classement 2025">
+            <dd className="text-2xl font-bold">
+              {p.previousTopRank !== null ? (
+                <TopRank rank={p.previousTopRank} />
+              ) : (
+                'Absent'
+              )}
+            </dd>
+          </Stat>
+        </dl>
+      </section>
+
+      <section className="space-y-3" aria-labelledby="tournaments-title">
+        <h2 id="tournaments-title" className="text-xl">
           Tournois 2026
         </h2>
         <TournamentList tournaments={p.tournaments} worldCups={p.worldCups} />
-        {p.badges.length > 0 && (
-          <div className="space-y-3 pt-4">
+        {playerBadges(p).length > 0 && (
+          <div className="space-y-2 pt-2">
             <h3 className="text-lg">Badges obtenus en 2026</h3>
-            <BadgeList badges={p.badges} />
+            <BadgeList badges={playerBadges(p)} />
           </div>
         )}
       </section>
 
-      {/* daisyUI radio tabs: each tab's panel follows its input. */}
-      <div role="tablist" className="tabs tabs-border">
-        <input
-          type="radio"
-          name="score-tabs"
-          role="tab"
-          className="tab"
-          aria-label={`Plays épinglés (${scores.data?.pinned.length ?? '…'})`}
-          defaultChecked
-        />
-        <div role="tabpanel" className="tab-content pt-6">
-          <PlayerScores
-            scores={scores}
-            pick="pinned"
-            emptyLabel="Aucun play épinglé réalisé en 2026"
-          />
+      <ScoreTabs scores={scores} />
+    </div>
+  )
+}
+
+const SCORE_TABS = [
+  {
+    key: 'pinned',
+    label: 'Plays épinglés',
+    emptyLabel: 'Aucun play épinglé réalisé en 2026',
+  },
+  {
+    key: 'best',
+    label: 'Top pp 2026',
+    emptyLabel: 'Aucun top play réalisé en 2026',
+  },
+] as const
+
+function ScoreTabs({ scores }: { scores: UseQueryResult<Scores> }) {
+  const [selected, setSelected] = useState<keyof Scores>('pinned')
+  const current = SCORE_TABS.find((tab) => tab.key === selected)!
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') {
+      return
+    }
+    event.preventDefault()
+    const next = selected === 'pinned' ? 'best' : 'pinned'
+    setSelected(next)
+    document.getElementById(`tab-${next}`)?.focus()
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div
+          role="tablist"
+          aria-label="Plays du joueur"
+          className="tabs tabs-border"
+          onKeyDown={onKeyDown}
+        >
+          {SCORE_TABS.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              id={`tab-${tab.key}`}
+              aria-selected={tab.key === selected}
+              aria-controls="score-panel"
+              tabIndex={tab.key === selected ? 0 : -1}
+              className={cn('tab', tab.key === selected ? 'tab-active' : 'text-ink-2!')}
+              onClick={() => setSelected(tab.key)}
+            >
+              {tab.label} ({scores.data?.[tab.key].length ?? '…'})
+            </button>
+          ))}
         </div>
-        <input
-          type="radio"
-          name="score-tabs"
-          role="tab"
-          className="tab"
-          aria-label={`Top pp 2026 (${scores.data?.best.length ?? '…'})`}
+        <ScrollingToggle />
+      </div>
+      <div role="tabpanel" id="score-panel" aria-labelledby={`tab-${selected}`}>
+        <PlayerScores
+          scores={scores}
+          pick={selected}
+          emptyLabel={current.emptyLabel}
         />
-        <div role="tabpanel" className="tab-content pt-6">
-          <PlayerScores
-            scores={scores}
-            pick="best"
-            emptyLabel="Aucun top play réalisée en 2026."
-          />
-        </div>
       </div>
     </div>
   )
 }
 
-// One tab of plays: loading, the error, or the list.
+function Stat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-sm text-ink-2">{label}</dt>
+      {children}
+    </div>
+  )
+}
+
 function PlayerScores({
   scores,
   pick,

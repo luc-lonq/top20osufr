@@ -1,13 +1,11 @@
 import { StarIcon } from '@phosphor-icons/react'
-import { Link } from 'react-router'
 import { CountryFlag } from '@/components/country-flag'
 import { PlayerAvatar } from '@/components/player-avatar'
+import { ScrollingLine } from '@/components/scrolling-line'
 import type { Score, TopScore } from '@/lib/api'
 import { formatAccuracy, formatDate, formatNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// osu! grades: the label shown and its colour. X is SS, and the H variants
-// are the silver grades set with HD or FL (shown SSH and SH).
 const RANKS: Record<string, { label: string; className: string }> = {
   XH: { label: 'SSH', className: 'text-rank-silver' },
   X: { label: 'SS', className: 'text-rank-gold' },
@@ -20,19 +18,32 @@ const RANKS: Record<string, { label: string; className: string }> = {
   F: { label: 'F', className: 'text-rank-d' },
 }
 
+const MOD_COLORS: Record<string, string> = {
+  EZ: 'bg-[oklch(80%_0.11_145)]',
+  NF: 'bg-[oklch(78%_0.08_240)]',
+  HT: 'bg-[oklch(78%_0.03_260)]',
+  DC: 'bg-[oklch(78%_0.03_260)]',
+  HD: 'bg-[oklch(84%_0.11_90)]',
+  HR: 'bg-[oklch(72%_0.12_25)]',
+  DT: 'bg-[oklch(73%_0.1_285)]',
+  NC: 'bg-[oklch(73%_0.1_285)]',
+  FL: 'bg-[oklch(92%_0.01_260)]',
+  SD: 'bg-[oklch(76%_0.11_55)]',
+  PF: 'bg-[oklch(76%_0.11_55)]',
+  CL: 'bg-[oklch(74%_0.13_335)]',
+}
+
 export function ScoreList({
   scores,
   emptyLabel,
   start,
 }: {
-  // Scores with a player show who set them (the all-players ranking).
   scores: (Score | TopScore)[]
   emptyLabel: string
-  // Numbers the rows from this position.
   start?: number
 }) {
   if (scores.length === 0) {
-    return <p className="py-6 text-ink-3">{emptyLabel}</p>
+    return <p className="py-6 text-ink-2">{emptyLabel}</p>
   }
 
   return (
@@ -57,42 +68,41 @@ function ScoreRow({
 }) {
   const rank = RANKS[score.rank] ?? { label: score.rank, className: '' }
   return (
-    // Always dark, so the banner behind it is darkened, not washed out on
-    // the light theme.
     <li
       data-theme="dark"
-      className="relative isolate overflow-hidden rounded-box bg-paper-2 text-ink"
+      className="group relative isolate overflow-hidden rounded-box bg-paper-2 text-ink"
     >
-      {/* The map's banner behind the whole row. */}
       {score.beatmap.backgroundUrl && (
         <img
           src={score.beatmap.backgroundUrl}
           alt=""
           loading="lazy"
-          className="absolute inset-0 -z-10 size-full object-cover opacity-35"
+          className="absolute inset-0 -z-20 size-full object-cover opacity-60 group-hover:opacity-80 group-has-[a:focus-visible]:opacity-80 motion-safe:transition-opacity"
         />
       )}
+      <div className="absolute inset-0 -z-10 bg-linear-to-r from-paper-2/85 via-paper-2/62 to-paper-2/72" />
 
-      {/* Phones: map and pp side by side, the hit counts as one line. */}
       <div
         className={cn(
-          'grid items-start gap-x-3 px-2 py-3 md:items-center md:gap-x-6 md:px-4 md:py-2.5',
+          'relative px-3 py-3 text-shadow-[0_1px_3px_rgb(0_0_0/0.8)] md:grid md:items-center md:gap-x-6 md:px-4 md:py-2.5',
           position === undefined
-            ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_7rem]'
-            : 'grid-cols-[1.5rem_minmax(0,1fr)_auto] md:grid-cols-[2.25rem_minmax(0,1fr)_auto_7rem]',
+            ? 'md:grid-cols-[minmax(0,1fr)_auto_7rem]'
+            : 'md:grid-cols-[3rem_minmax(0,1fr)_auto_7rem]',
         )}
       >
         {position !== undefined && (
-          <span className="font-display text-base leading-snug md:text-xl md:leading-none">
-            {position}
+          <span className="text-base leading-5 font-bold max-md:absolute max-md:top-3 max-md:left-3 md:text-xl md:leading-none">
+            #{position}
           </span>
         )}
 
         <div className="min-w-0 space-y-0.5">
           {'player' in score && (
-            <Link
-              to={`/players/${score.player.id}`}
-              className="mb-0.5 flex w-fit max-w-full items-center gap-2 text-sm font-bold underline-offset-4 hover:underline"
+            <p
+              className={cn(
+                'mb-0.5 flex w-fit max-w-full items-center gap-2 text-sm font-bold max-md:mb-1.5',
+                position !== undefined && 'max-md:ml-10 max-md:max-w-[calc(100%-2.5rem)]',
+              )}
             >
               <PlayerAvatar
                 username={score.player.username}
@@ -101,26 +111,27 @@ function ScoreRow({
               />
               <CountryFlag countryCode={score.player.countryCode} />
               {score.player.username}
-            </Link>
+            </p>
           )}
-          {/* Title and artist on one line, to keep the row thin. */}
-          <p className="truncate">
-            <a
-              href={`https://osu.ppy.sh/b/${score.beatmap.id}`}
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold underline-offset-4 hover:underline"
-            >
-              {score.beatmap.title}
-            </a>
-            <span className="text-sm text-ink-2">
-              {' '}
-              · {score.beatmap.artist}
-            </span>
+          <p>
+            <ScrollingLine>
+              <span className="font-bold">{score.beatmap.title}</span>
+              <span className="ml-2 text-sm text-ink-2">
+                {score.beatmap.artist}
+              </span>
+            </ScrollingLine>
           </p>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2 md:gap-x-3 md:text-sm">
-            <span className="max-w-full truncate">
-              [{score.beatmap.version}]
+          <p
+            className={cn(
+              'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-2 md:gap-x-3 md:text-sm',
+              score.mods.length <= 4 && 'lg:flex-nowrap lg:whitespace-nowrap',
+            )}
+          >
+            <span
+              className="max-w-full min-w-0"
+              title={score.beatmap.version}
+            >
+              <ScrollingLine>[{score.beatmap.version}]</ScrollingLine>
             </span>
             <span className="flex items-center gap-0.5 font-semibold text-ink">
               {score.beatmap.starRating.toFixed(2)}
@@ -131,24 +142,34 @@ function ScoreRow({
               />
             </span>
             <span>{formatDate(score.endedAt)}</span>
-            {score.mods.map((mod) => (
-              <span
-                key={mod}
-                className="rounded-full border border-ink-3 px-1.5 text-[0.6875rem] font-bold text-ink md:px-2 md:text-xs"
-              >
-                {mod}
-              </span>
-            ))}
-          </p>
-          <p className="pt-1 text-xs text-ink-2 md:hidden">
-            <span className="font-semibold text-ink">
-              {formatNumber(score.maxCombo)}x
+            <span className="flex items-center gap-1 max-md:min-h-[1.125rem] max-md:basis-full max-md:pr-24">
+              {score.mods.map((mod) => (
+                <span
+                  key={mod}
+                  className={cn(
+                    'rounded-full border px-1.5 text-[0.6875rem] font-bold text-shadow-none md:px-2 md:text-xs',
+                    MOD_COLORS[mod]
+                      ? `border-transparent text-[oklch(18%_0.03_265)] ${MOD_COLORS[mod]}`
+                      : 'border-ink-3 text-ink',
+                  )}
+                >
+                  {mod}
+                </span>
+              ))}
             </span>
-            {score.mapMaxCombo !== null &&
-              ` / ${formatNumber(score.mapMaxCombo)}x`}
-            {' · '}
-            {formatNumber(score.count300)} / {formatNumber(score.count100)} /{' '}
-            {formatNumber(score.count50)} /{' '}
+          </p>
+          <p className="flex flex-wrap gap-x-3 pt-1 pr-24 text-xs text-ink-2 md:hidden">
+            <span>
+              <span className="font-semibold text-ink">
+                {formatNumber(score.maxCombo)}x
+              </span>
+              {score.mapMaxCombo !== null &&
+                ` / ${formatNumber(score.mapMaxCombo)}x`}
+            </span>
+            <span>
+              {formatNumber(score.count300)} / {formatNumber(score.count100)} /{' '}
+              {formatNumber(score.count50)}
+            </span>
             <span
               className={cn(
                 score.countMiss > 0 && 'font-semibold text-signal-text',
@@ -161,7 +182,7 @@ function ScoreRow({
 
         <dl className="hidden grid-cols-[8rem_repeat(4,2.75rem)] gap-x-3 text-sm md:grid">
           <div>
-            <dt className="text-xs text-ink-3">Combo</dt>
+            <dt className="text-xs text-ink-2">Combo</dt>
             <dd className="font-semibold whitespace-nowrap">
               {formatNumber(score.maxCombo)}x
               {score.mapMaxCombo !== null && (
@@ -182,9 +203,9 @@ function ScoreRow({
           />
         </dl>
 
-        <div className="text-right">
+        <div className="text-right max-md:absolute max-md:right-3 max-md:bottom-3">
           {score.pp === null ? (
-            <p className="text-sm text-ink-3">Pas ranked</p>
+            <p className="text-sm text-ink-2">Pas ranked</p>
           ) : (
             <p className="text-lg leading-tight font-semibold whitespace-nowrap md:text-2xl md:leading-none">
               {formatNumber(score.pp)}
@@ -194,13 +215,28 @@ function ScoreRow({
             </p>
           )}
           <p className="mt-1 text-xs font-medium whitespace-nowrap md:mt-2 md:text-sm">
-            <span className={cn('font-bold', rank.className)}>
+            <span className="sr-only">Grade </span>
+            <span className={cn('mr-2 font-bold', rank.className)}>
               {rank.label}
-            </span>{' '}
-            - {formatAccuracy(score.accuracy)}
+            </span>
+            {formatAccuracy(score.accuracy)}
           </p>
         </div>
       </div>
+
+      <a
+        href={`https://osu.ppy.sh/scores/${score.id}`}
+        target="_blank"
+        rel="noreferrer"
+        title={`${score.beatmap.title} [${score.beatmap.version}], ${score.beatmap.artist}`}
+        className="absolute inset-0 z-10 rounded-box -outline-offset-2"
+      >
+        <span className="sr-only">
+          {'player' in score && `${score.player.username}, `}
+          {score.beatmap.title} [{score.beatmap.version}] : voir le score sur
+          osu! (nouvel onglet)
+        </span>
+      </a>
     </li>
   )
 }
@@ -216,7 +252,7 @@ function Judgement({
 }) {
   return (
     <div>
-      <dt className="text-xs text-ink-3">{label}</dt>
+      <dt className="text-xs text-ink-2">{label}</dt>
       <dd className={cn('font-semibold', className)}>{formatNumber(value)}</dd>
     </div>
   )
