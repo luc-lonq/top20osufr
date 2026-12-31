@@ -109,10 +109,11 @@ export interface Tournament {
   results: TournamentStanding[]
 }
 
-// Whether ballots can be sent, and when the vote closes by itself (null:
-// never).
+// Whether ballots can be sent, and when the vote opens and closes by
+// itself (null: no date).
 export interface VoteStatus {
   open: boolean
+  openAt: string | null
   closeAt: string | null
 }
 
@@ -345,7 +346,11 @@ export const api = {
   tiers: () => request<PointTier[]>('/votes/tiers'),
   voteStatus: () => request<VoteStatus>('/votes/status'),
   // Admin: opens or closes the vote, or sets when it closes (null: never).
-  updateVoteStatus: (update: { open?: boolean; closeAt?: string | null }) =>
+  updateVoteStatus: (update: {
+    open?: boolean
+    openAt?: string | null
+    closeAt?: string | null
+  }) =>
     send<VoteStatus>('PUT', '/votes/status', update),
   clearBallots: () => send<{ deleted: number }>('DELETE', '/votes/ballots'),
   myBallot: () => request<Ballot | null>('/votes/me'),

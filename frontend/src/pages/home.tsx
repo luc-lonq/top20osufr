@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { useSession } from '@/hooks/use-session'
-import { useSyncStatus } from '@/hooks/use-sync-status'
 import { useVoteLocked } from '@/hooks/use-vote-locked'
 import { api, LOGIN_URL, type PointTier, type PreviousTopEntry } from '@/lib/api'
 import { formatDateTime } from '@/lib/format'
@@ -70,10 +69,9 @@ function useNow(intervalMs: number) {
 
 function Countdown() {
   const now = useNow(15_000)
-  const { status: sync } = useSyncStatus()
   const vote = useQuery({ queryKey: ['vote-status'], queryFn: api.voteStatus })
   const open = vote.data?.open ?? false
-  const target = open ? vote.data?.closeAt : sync?.freezeAt
+  const target = open ? vote.data?.closeAt : vote.data?.openAt
   if (!target) {
     return null
   }
@@ -201,7 +199,7 @@ function Scale() {
         Comment voter
       </h2>
       <p className="max-w-[64ch] text-ink-2">
-        À partir du vendredi 1er janvier 2027 à 00h00, répartis 20 joueurs dans chaque
+        À partir du vendredi 1er janvier 2027 à 20h00, répartis 20 joueurs dans chaque
         catégorie de point : toutes les catégories doivent être remplies.<br></br>Ta
         sélection peut ensuite être modifiée à tout moment avant le dimanche 17 janvier 
         2027 à 23h59, date où les votes seront clôturés.

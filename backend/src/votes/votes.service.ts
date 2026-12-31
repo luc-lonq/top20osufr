@@ -10,7 +10,6 @@ import { SessionUser } from '../auth/session-user';
 import { POINT_TIERS } from '../common/vote-rules';
 import type { PageDto } from '../players/dto/player.dto';
 import { PlayersService } from '../players/players.service';
-import { SyncStateService } from '../players/sync-state.service';
 import { Ballot, BallotEntry } from './ballot.entity';
 import {
   AdminBallotDto,
@@ -32,56 +31,66 @@ export class VotesService {
     @InjectRepository(VoteSettings)
     private readonly settingsRepository: Repository<VoteSettings>,
     private readonly playersService: PlayersService,
-    private readonly syncState: SyncStateService,
   ) {}
 
-  // Closed until the osu! data freezes (it opens once then) or an admin
-  // opens it; closes from the switch or when closeAt passes.
+  // Open from the switch or once openAt passes, until the switch closes it
+  // or closeAt passes.
   async getStatus(): Promise<VoteStatusDto> {
-    const settings = await this.loadSettings();
-    const freezeAt = this.syncState.frozenSince();
-    if (
-      freezeAt &&
-      settings.openedForFreezeAt?.getTime() !== freezeAt.getTime()
-    ) {
-      this.applyOpen(settings, true);
-      settings.openedForFreezeAt = freezeAt;
-      await this.settingsRepository.save(settings);
-    }
-    return this.toStatus(settings);
+    return this.toStatus(await this.loadSettings());
   }
 
   async updateStatus(update: {
     open?: boolean;
+    openAt?: Date | null;
     closeAt?: Date | null;
   }): Promise<VoteStatusDto> {
-    // Applies a freeze first, so it does not reopen the vote right after.
-    await this.getStatus();
     const settings = await this.loadSettings();
+    if (update.openAt !== undefined) {
+      settings.openAt = update.openAt;
+    }
     if (update.closeAt !== undefined) {
-      // Only sets when it closes: the vote opens at the data freeze or from
-      // the switch, never from this date.
       settings.closeAt = update.closeAt;
     }
     if (update.open !== undefined) {
       this.applyOpen(settings, update.open);
     }
+    if (
+      settings.openAt &&
+      settings.closeAt &&
+      settings.openAt >= settings.closeAt
+    ) {
+      throw new BadRequestException(
+        'La clôture du vote doit être après son ouverture.',
+      );
+    }
     await this.settingsRepository.save(settings);
     return this.toStatus(settings);
   }
 
-  // Opening drops a close date already past, else it would stay closed.
+  // A date already past would undo the switch: opening drops a past close
+  // date, closing a past open date.
   private applyOpen(settings: VoteSettings, open: boolean): void {
     settings.open = open;
-    if (open && settings.closeAt && settings.closeAt.getTime() <= Date.now()) {
+    const past = (date: Date | null) =>
+      date !== null && date.getTime() <= Date.now();
+    if (open && past(settings.closeAt)) {
       settings.closeAt = null;
+    }
+    if (!open && past(settings.openAt)) {
+      settings.openAt = null;
     }
   }
 
   private toStatus(settings: VoteSettings): VoteStatusDto {
-    const closedByDate =
-      settings.closeAt !== null && Date.now() >= settings.closeAt.getTime();
-    return { open: settings.open && !closedByDate, closeAt: settings.closeAt };
+    const reached = (date: Date | null) =>
+      date !== null && Date.now() >= date.getTime();
+    return {
+      open:
+        (settings.open || reached(settings.openAt)) &&
+        !reached(settings.closeAt),
+      openAt: settings.openAt,
+      closeAt: settings.closeAt,
+    };
   }
 
   private async loadSettings(): Promise<VoteSettings> {
@@ -89,8 +98,8 @@ export class VotesService {
       (await this.settingsRepository.findOneBy({ id: VOTE_SETTINGS_ID })) ?? {
         id: VOTE_SETTINGS_ID,
         open: false,
+        openAt: null,
         closeAt: null,
-        openedForFreezeAt: null,
       }
     );
   }

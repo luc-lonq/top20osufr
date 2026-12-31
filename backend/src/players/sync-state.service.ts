@@ -55,19 +55,9 @@ export class SyncStateService {
     return isFrozenState(this.freeze);
   }
 
-  // When the current freeze started (its date, or when it was done), or
-  // null when not frozen. The vote opens at it.
-  frozenSince(): Date | null {
-    return this.isFrozen()
-      ? (this.freeze.freezeAt ?? this.freeze.frozenAt)
-      : null;
-  }
-
   assertNotFrozen(): void {
     if (this.isFrozen()) {
-      throw new ConflictException(
-        'Les données osu! sont figées depuis l’ouverture du vote.',
-      );
+      throw new ConflictException('Les données osu! sont figées.');
     }
   }
 

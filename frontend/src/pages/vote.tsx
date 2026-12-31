@@ -91,6 +91,7 @@ export function VotePage() {
     queryKey: ['vote-status'],
     queryFn: api.voteStatus,
   })
+  useRefetchAt(status.data?.openAt, ['vote-status'])
   useRefetchAt(status.data?.closeAt, ['vote-status'])
 
   if (session.isPending || status.isPending) {

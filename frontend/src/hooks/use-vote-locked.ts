@@ -9,6 +9,7 @@ export function useVoteLocked() {
     queryKey: ['vote-status'],
     queryFn: api.voteStatus,
   })
+  useRefetchAt(status?.openAt, ['vote-status'])
   useRefetchAt(status?.closeAt, ['vote-status'])
   return status?.open === false && !user?.isAdmin
 }

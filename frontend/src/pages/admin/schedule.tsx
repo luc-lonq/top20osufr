@@ -25,7 +25,7 @@ function DataSettings() {
   const sync = useSyncStatus()
   const status = sync.status
   const pendingFinalSync = status?.frozen === true && !status.frozenAt
-  useRefetchAt(status?.freezeAt, ['vote-status', 'sync-status'])
+  useRefetchAt(status?.freezeAt, ['sync-status'])
   useEffect(() => {
     if (!pendingFinalSync) {
       return
@@ -42,7 +42,6 @@ function DataSettings() {
     onSuccess: (next) => {
       queryClient.setQueryData(['sync-status'], next)
       void queryClient.invalidateQueries({ queryKey: ['players'] })
-      void queryClient.invalidateQueries({ queryKey: ['vote-status'] })
       toast.success(next.frozen ? 'Données figées.' : 'Données dégelées.')
     },
     onError,
@@ -51,7 +50,6 @@ function DataSettings() {
     mutationFn: (freezeAt: string | null) => api.updateFreeze({ freezeAt }),
     onSuccess: (next) => {
       queryClient.setQueryData(['sync-status'], next)
-      void queryClient.invalidateQueries({ queryKey: ['vote-status'] })
       toast.success(
         next.freezeAt
           ? `Gel prévu le ${formatDateTime(next.freezeAt)}.`
@@ -82,7 +80,7 @@ function DataSettings() {
           description={
             frozen
               ? 'Les stats osu! recommenceront à être mises à jour.'
-              : 'Les stats osu! ne seront plus mises à jour et le vote s’ouvrira.'
+              : 'Les stats osu! ne seront plus mises à jour.'
           }
           confirmLabel={frozen ? 'Dégeler' : 'Figer maintenant'}
           onConfirm={() => toggle.mutate({ frozen: !frozen })}
@@ -92,7 +90,7 @@ function DataSettings() {
       }
     >
       <DateSetting
-        label="Gel des données et ouverture du vote"
+        label="Gel des données"
         saved={status?.freezeAt}
         pending={schedule.isPending}
         onSave={(date) => schedule.mutate(date)}
@@ -107,6 +105,7 @@ function VoteSettings() {
     queryKey: ['vote-status'],
     queryFn: api.voteStatus,
   })
+  useRefetchAt(vote.data?.openAt, ['vote-status'])
   useRefetchAt(vote.data?.closeAt, ['vote-status'])
   const toggle = useMutation({
     mutationFn: api.updateVoteStatus,
@@ -117,29 +116,39 @@ function VoteSettings() {
     onError,
   })
   const schedule = useMutation({
-    mutationFn: (closeAt: string | null) => api.updateVoteStatus({ closeAt }),
-    onSuccess: (next) => {
+    mutationFn: api.updateVoteStatus,
+    onSuccess: (next, update) => {
       queryClient.setQueryData(['vote-status'], next)
       toast.success(
-        next.closeAt
-          ? `Fermeture du vote le ${formatDateTime(next.closeAt)}.`
-          : 'Aucune fermeture prévue.',
+        'openAt' in update
+          ? next.openAt
+            ? `Ouverture du vote le ${formatDateTime(next.openAt)}.`
+            : 'Aucune ouverture prévue.'
+          : next.closeAt
+            ? `Fermeture du vote le ${formatDateTime(next.closeAt)}.`
+            : 'Aucune fermeture prévue.',
       )
     },
     onError,
   })
   const open = vote.data?.open
+  const openAt = vote.data?.openAt
+  const closeAt = vote.data?.closeAt
 
   return (
     <Setting
       title="Vote"
       state={open === undefined ? '…' : open ? 'Ouvert' : 'Fermé'}
       stateClass={open ? 'text-success' : 'text-error'}
-      detail={
-        vote.data?.closeAt
-          ? `Fermeture prévue le ${formatDateTime(vote.data.closeAt)}.`
-          : 'Aucune fermeture prévue.'
-      }
+      detail={[
+        // Only an opening still to come is worth showing.
+        !open && openAt && `Ouverture prévue le ${formatDateTime(openAt)}.`,
+        closeAt
+          ? `Fermeture prévue le ${formatDateTime(closeAt)}.`
+          : 'Aucune fermeture prévue.',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       action={
         <ConfirmButton
           className="btn btn-outline bg-paper"
@@ -158,10 +167,16 @@ function VoteSettings() {
       }
     >
       <DateSetting
-        label="Clôture du vote"
-        saved={vote.data?.closeAt}
+        label="Ouverture du vote"
+        saved={openAt}
         pending={schedule.isPending}
-        onSave={(date) => schedule.mutate(date)}
+        onSave={(date) => schedule.mutate({ openAt: date })}
+      />
+      <DateSetting
+        label="Clôture du vote"
+        saved={closeAt}
+        pending={schedule.isPending}
+        onSave={(date) => schedule.mutate({ closeAt: date })}
       />
     </Setting>
   )
