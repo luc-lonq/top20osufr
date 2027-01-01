@@ -104,6 +104,23 @@ describe('Players module', () => {
   };
 
   beforeEach(async () => {
+    // The day before the freeze, whatever the real date is.
+    // Only the date is faked: the timers stay real.
+    jest.useFakeTimers({
+      now: DATA_FREEZE_AT.getTime() - 24 * 3_600_000,
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
     stored = null;
     scoreRows = new Map();
     syncStateRow = null;
@@ -198,6 +215,8 @@ describe('Players module', () => {
     badges = module.get(BadgesService);
     syncState = module.get(SyncStateService);
   });
+
+  afterEach(() => jest.useRealTimers());
 
   it('counts only the playcount of the vote year', async () => {
     osuApi.getUser.mockResolvedValue(osuUser(6_000));
@@ -493,10 +512,7 @@ describe('Players module', () => {
   });
 
   describe('at the freeze', () => {
-    afterEach(() => jest.restoreAllMocks());
-
-    const freezeTime = () =>
-      jest.spyOn(Date, 'now').mockReturnValue(DATA_FREEZE_AT.getTime());
+    const freezeTime = () => jest.setSystemTime(DATA_FREEZE_AT);
 
     it('refuses to add or refresh players', async () => {
       freezeTime();
@@ -573,7 +589,7 @@ describe('Players module', () => {
         freezeAt: at,
         frozen: false,
       });
-      jest.spyOn(Date, 'now').mockReturnValue(at.getTime());
+      jest.setSystemTime(at);
       expect((await syncState.getStatus()).frozen).toBe(true);
       await sync.tick();
       expect(syncStateRow?.frozenAt).toBeInstanceOf(Date);
