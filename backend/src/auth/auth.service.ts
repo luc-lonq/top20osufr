@@ -30,6 +30,9 @@ export class AuthService {
     const me = await this.osuApi.getMe(userToken);
 
     const voteBlockers: string[] = [];
+    if (me.is_restricted) {
+      voteBlockers.push('Les comptes osu! restreints ne peuvent pas voter.');
+    }
     if (!FRANCOPHONE_COUNTRIES.has(me.country_code)) {
       voteBlockers.push(
         'Seuls les joueurs de pays francophones peuvent voter.',

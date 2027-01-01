@@ -40,6 +40,12 @@ describe('AuthService', () => {
     expect(user.voteBlockers).toHaveLength(2);
   });
 
+  it('blocks restricted accounts', async () => {
+    const user = await login({ is_restricted: true });
+    expect(user.canVote).toBe(false);
+    expect(user.voteBlockers).toHaveLength(1);
+  });
+
   it('makes admins of the ids in ADMIN_OSU_IDS only', async () => {
     process.env.ADMIN_OSU_IDS = '5, 12';
     expect((await login({ id: 12 })).isAdmin).toBe(true);

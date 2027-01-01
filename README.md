@@ -11,7 +11,7 @@ over.
   plays in 2026. Admins can import the FR ranking, add or remove players, and
   override eligibility.
 - **Voters**: osu! accounts from a French-speaking country with at least
-  20 000 total plays, signed in with osu! OAuth.
+  20 000 total plays and an unrestricted account, signed in with osu! OAuth.
 - **Ballot**: exactly 20 players placed in point tiers (10, 9, 8 ×2, 7 ×2,
   6 ×2, 5 ×2, 4 ×3, 3 ×3, 2 ×4). Saved automatically; a voter can change it
   until the vote closes.
