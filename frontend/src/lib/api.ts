@@ -211,7 +211,6 @@ export interface Ballot {
   voterId: number
   voterUsername: string
   voterCountryCode: string
-  excluded: boolean
   entries: BallotEntry[]
   createdAt: string
   updatedAt: string
@@ -219,6 +218,7 @@ export interface Ballot {
 
 // A ballot in the admin list, with its players' usernames.
 export interface AdminBallot extends Omit<Ballot, 'entries'> {
+  excluded: boolean
   entries: (BallotEntry & { username: string | null })[]
 }
 

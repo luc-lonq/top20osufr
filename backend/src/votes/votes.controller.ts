@@ -19,6 +19,7 @@ import type { PageDto } from '../players/dto/player.dto';
 import type {
   AdminBallotDto,
   BallotDto,
+  MyBallotDto,
   ResultsDto,
   SubmitBallotDto,
   UpdateVoteStatusDto,
@@ -73,7 +74,7 @@ export class VotesController {
 
   @Get('me')
   @UseGuards(AuthGuard)
-  getMyBallot(@CurrentUser() user: SessionUser): Promise<BallotDto | null> {
+  getMyBallot(@CurrentUser() user: SessionUser): Promise<MyBallotDto | null> {
     return this.votesService.getBallot(user.id);
   }
 
@@ -82,7 +83,7 @@ export class VotesController {
   submitBallot(
     @CurrentUser() user: SessionUser,
     @Body() body: SubmitBallotDto,
-  ): Promise<BallotDto> {
+  ): Promise<MyBallotDto> {
     return this.votesService.submitBallot(user, body?.entries);
   }
 

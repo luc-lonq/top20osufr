@@ -35,6 +35,9 @@ export interface BallotDto {
   updatedAt: Date;
 }
 
+// A voter's own ballot: they are not told when an admin excluded it.
+export type MyBallotDto = Omit<BallotDto, 'excluded'>;
+
 // A ballot in the admin list: its players' usernames come along.
 export interface AdminBallotDto extends Omit<BallotDto, 'entries'> {
   entries: (BallotEntryDto & { username: string | null })[];

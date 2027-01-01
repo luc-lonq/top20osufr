@@ -144,15 +144,18 @@ describe('VotesService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('keeps an excluded ballot excluded when the voter sends it again', async () => {
-    repository.findOneBy.mockResolvedValueOnce({
-      id: 7,
-      voterId: voter.id,
-      excluded: true,
-      entries: [],
-    });
+  it('keeps an excluded ballot excluded when the voter sends it again, without telling them', async () => {
+    const excluded = { id: 7, voterId: voter.id, excluded: true, entries: [] };
+    repository.findOneBy
+      .mockResolvedValueOnce(excluded)
+      .mockResolvedValueOnce(excluded);
     const saved = await service.submitBallot(voter, fullBallot);
-    expect(saved).toMatchObject({ id: 7, excluded: true });
+    expect(repository.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 7, excluded: true }),
+    );
+    expect(saved.id).toBe(7);
+    expect(saved).not.toHaveProperty('excluded');
+    expect(await service.getBallot(voter.id)).not.toHaveProperty('excluded');
     expect(saved.entries).toHaveLength(20);
   });
 

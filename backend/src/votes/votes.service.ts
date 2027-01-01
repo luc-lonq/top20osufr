@@ -15,6 +15,7 @@ import {
   AdminBallotDto,
   BallotDto,
   BallotEntryDto,
+  MyBallotDto,
   ResultDto,
   ResultsDto,
   VoteStatusDto,
@@ -114,16 +115,16 @@ export class VotesService {
     return { deleted: result.affected ?? 0 };
   }
 
-  async getBallot(voterId: number): Promise<BallotDto | null> {
+  async getBallot(voterId: number): Promise<MyBallotDto | null> {
     const ballot = await this.ballotsRepository.findOneBy({ voterId });
-    return ballot && toDto(ballot);
+    return ballot && toMyDto(ballot);
   }
 
   // Creates the voter's ballot, or replaces it if they already voted.
   async submitBallot(
     voter: SessionUser,
     entries: BallotEntryDto[],
-  ): Promise<BallotDto> {
+  ): Promise<MyBallotDto> {
     if (!voter.canVote) {
       throw new ForbiddenException(voter.voteBlockers.join(' '));
     }
@@ -152,7 +153,7 @@ export class VotesService {
           })),
         }),
       );
-      return toDto(ballot);
+      return toMyDto(ballot);
     });
   }
 
@@ -190,8 +191,12 @@ export class VotesService {
     if (!ballot) {
       throw new NotFoundException(`Ballot with ID: ${id} not found`);
     }
-    ballot.excluded = excluded;
-    return toDto(await this.ballotsRepository.save(ballot));
+    // The voter sees updatedAt: left as is, or it would give the exclusion away.
+    await this.ballotsRepository.update(
+      { id },
+      { excluded, updatedAt: () => '"updatedAt"' },
+    );
+    return toDto({ ...ballot, excluded });
   }
 
   async getResults(): Promise<ResultsDto> {
@@ -268,6 +273,12 @@ export class VotesService {
       throw new BadRequestException('Valeur de points invalide.');
     }
   }
+}
+
+function toMyDto(ballot: Ballot): MyBallotDto {
+  const dto: MyBallotDto & { excluded?: boolean } = toDto(ballot);
+  delete dto.excluded;
+  return dto;
 }
 
 function toDto(ballot: Ballot): BallotDto {
