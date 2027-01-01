@@ -19,6 +19,12 @@ export const POINT_TIERS: { points: number; slots: number }[] = [
   { points: 2, slots: 4 },
 ];
 
+// Places on a full ballot: only full ballots count.
+export const BALLOT_SIZE = POINT_TIERS.reduce(
+  (sum, tier) => sum + tier.slots,
+  0,
+);
+
 export const MIN_VOTER_PLAYCOUNT = 20_000;
 // Candidates must be in the world top 10 000: no one outside it can be
 // added, and the syncs remove those who drop out of it.

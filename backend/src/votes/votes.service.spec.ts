@@ -107,10 +107,11 @@ describe('VotesService', () => {
     );
   });
 
-  it('rejects a ballot with an empty place', async () => {
-    await expect(
-      service.submitBallot(voter, fullBallot.slice(0, -1)),
-    ).rejects.toThrow(BadRequestException);
+  it('saves an unfinished ballot, marked incomplete', async () => {
+    const saved = await service.submitBallot(voter, fullBallot.slice(0, 3));
+    expect(saved.entries).toHaveLength(3);
+    expect(saved.complete).toBe(false);
+    expect((await service.submitBallot(voter, fullBallot)).complete).toBe(true);
   });
 
   it('rejects a tier with too many players', async () => {
@@ -260,11 +261,20 @@ describe('VotesService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
-  it('counts the points of the ballots not excluded, ties broken by votes', async () => {
-    const ballot = (excluded: boolean, entries: BallotEntryDto[]) => ({
-      excluded,
-      entries,
-    });
+  it('counts the points of the full ballots not excluded, ties broken by votes', async () => {
+    // The other places go to players 200 and up, left out of the checks.
+    const ballot = (excluded: boolean, entries: BallotEntryDto[]) => {
+      const left = [...entries];
+      return {
+        excluded,
+        entries: fullBallot.map(({ points }, i) => {
+          const index = left.findIndex((entry) => entry.points === points);
+          return index >= 0
+            ? left.splice(index, 1)[0]
+            : { playerId: 200 + i, points };
+        }),
+      };
+    };
     repository.find.mockResolvedValueOnce([
       ballot(false, [
         { playerId: 100, points: 10 },
@@ -279,14 +289,17 @@ describe('VotesService', () => {
         { playerId: 102, points: 10 },
         { playerId: 100, points: 9 },
       ]),
+      // Still being filled: none of its points count either.
+      { excluded: false, entries: [{ playerId: 102, points: 10 }] },
     ]);
-    const { countedBallots, excludedBallots, results } =
+    const { countedBallots, excludedBallots, incompleteBallots, results } =
       await service.getResults();
-    expect({ countedBallots, excludedBallots }).toEqual({
+    expect({ countedBallots, excludedBallots, incompleteBallots }).toEqual({
       countedBallots: 2,
       excludedBallots: 1,
+      incompleteBallots: 1,
     });
-    expect(results).toEqual([
+    expect(results.filter((result) => result.playerId < 200)).toEqual([
       // 10 points each: bob has more votes.
       {
         playerId: 101,

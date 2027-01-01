@@ -212,6 +212,8 @@ export interface Ballot {
   voterUsername: string
   voterCountryCode: string
   entries: BallotEntry[]
+  // False while places are left empty: saved, but not counted.
+  complete: boolean
   createdAt: string
   updatedAt: string
 }
@@ -234,6 +236,8 @@ export interface Result {
 export interface Results {
   countedBallots: number
   excludedBallots: number
+  // Not excluded, but with places left empty.
+  incompleteBallots: number
   results: Result[]
 }
 

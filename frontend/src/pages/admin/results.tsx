@@ -16,14 +16,16 @@ export function ResultsAdmin() {
   if (results.error) {
     return <p className="text-error">{results.error.message}</p>
   }
-  const { countedBallots, excludedBallots } = results.data
+  const { countedBallots, excludedBallots, incompleteBallots } = results.data
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-ink-2">
         <span className="font-bold text-ink">{countedBallots}</span> bulletin(s)
         comptés, <span className="font-bold text-ink">{excludedBallots}</span>{' '}
-        exclu(s).
+        exclu(s),{' '}
+        <span className="font-bold text-ink">{incompleteBallots}</span>{' '}
+        incomplet(s) non compté(s).
       </p>
       <div
         role="region"

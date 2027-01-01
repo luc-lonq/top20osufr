@@ -215,7 +215,9 @@ function BallotEditor({
     mutationFn: (entries: BallotEntry[]) => api.submitBallot(entries),
     scope: { id: 'my-ballot' },
     onSuccess: (saved) => {
-      if (!queryClient.getQueryData(['my-ballot'])) {
+      // When the ballot gets all its places, and so starts to count.
+      const before = queryClient.getQueryData<Ballot | null>(['my-ballot'])
+      if (saved.complete && !before?.complete) {
         toast.success('Ton vote a bien été enregistré !')
       }
       queryClient.setQueryData(['my-ballot'], saved)
@@ -226,12 +228,13 @@ function BallotEditor({
   const unsaved = entriesKey !== (existing ? ballotKey(existing.entries) : '')
   const save = useEffectEvent(() => submit.mutate(entries))
   useEffect(() => {
-    if (closed || missing > 0 || !unsaved) {
+    // Unfinished ballots too, so leaving the page loses nothing.
+    if (closed || !unsaved) {
       return
     }
     const timer = setTimeout(save, SAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [entriesKey, unsaved, missing, closed])
+  }, [entriesKey, unsaved, closed])
 
   function move(playerId: number, to: number | null) {
     setPlacements((current) => {
@@ -481,23 +484,25 @@ function SaveStatus({
   failed: boolean
   onRetry: () => void
 }) {
-  if (missing > 0) {
-    return (
-      <p className="text-sm text-ink-2">
-        {hasSaved && unsaved
-          ? 'Ton vote enregistré reste le précédent tant que les 20 places ne sont pas remplies.'
-          : 'Ton vote s’enregistre dès que les 20 places sont remplies.'}
-      </p>
-    )
-  }
   if (failed && unsaved) {
     return (
       <div className="flex items-center gap-3">
-        <p className="text-sm font-bold text-error">Vote non enregistré</p>
+        <p className="text-sm font-bold text-error">
+          {missing > 0 ? 'Brouillon non enregistré' : 'Vote non enregistré'}
+        </p>
         <button className="btn btn-outline btn-sm" onClick={onRetry}>
           Réessayer
         </button>
       </div>
+    )
+  }
+  if (missing > 0 && !saving && !unsaved) {
+    return (
+      <p className="text-sm text-ink-2" role="status">
+        {hasSaved
+          ? 'Brouillon enregistré : il ne compte pas tant que les 20 places ne sont pas remplies.'
+          : 'Ton vote s’enregistre au fur et à mesure et compte une fois les 20 places remplies.'}
+      </p>
     )
   }
   return (

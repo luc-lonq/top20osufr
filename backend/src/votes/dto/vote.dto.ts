@@ -31,6 +31,8 @@ export interface BallotDto {
   voterCountryCode: string;
   excluded: boolean;
   entries: BallotEntryDto[];
+  // False while places are left empty: saved, but not counted.
+  complete: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -57,5 +59,7 @@ export interface ResultDto {
 export interface ResultsDto {
   countedBallots: number;
   excludedBallots: number;
+  // Not excluded, but with places left empty.
+  incompleteBallots: number;
   results: ResultDto[];
 }

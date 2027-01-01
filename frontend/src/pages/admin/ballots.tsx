@@ -148,8 +148,17 @@ function BallotCard({
           checked={!ballot.excluded}
           onChange={(event) => onExcludedChange(!event.target.checked)}
         />
-        {ballot.excluded ? 'Exclu du résultat' : 'Compté dans le résultat'}
+        {ballot.excluded
+          ? 'Exclu du résultat'
+          : ballot.complete
+            ? 'Compté dans le résultat'
+            : 'Compté une fois complet'}
       </label>
+      {!ballot.complete && (
+        <p className="mt-1 text-sm font-bold text-signal-text">
+          Incomplet : {ballot.entries.length} joueur(s) sur 20
+        </p>
+      )}
       <ol className={cn('mt-2', ballot.excluded && 'text-ink-3')}>
         {[...ballot.entries]
           .sort((a, b) => b.points - a.points)

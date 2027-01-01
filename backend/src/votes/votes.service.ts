@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SessionUser } from '../auth/session-user';
-import { POINT_TIERS } from '../common/vote-rules';
+import { BALLOT_SIZE, POINT_TIERS } from '../common/vote-rules';
 import type { PageDto } from '../players/dto/player.dto';
 import { PlayersService } from '../players/players.service';
 import { Ballot, BallotEntry } from './ballot.entity';
@@ -204,7 +204,10 @@ export class VotesService {
       this.ballotsRepository.find(),
       this.playersService.getPlayers(),
     ]);
-    const counted = ballots.filter((ballot) => !ballot.excluded);
+    const excluded = ballots.filter((ballot) => ballot.excluded).length;
+    const counted = ballots.filter(
+      (ballot) => !ballot.excluded && ballot.entries.length === BALLOT_SIZE,
+    );
     const playersById = new Map(players.map((p) => [p.id, p]));
 
     const results = new Map<number, ResultDto>();
@@ -230,7 +233,8 @@ export class VotesService {
 
     return {
       countedBallots: counted.length,
-      excludedBallots: ballots.length - counted.length,
+      excludedBallots: excluded,
+      incompleteBallots: ballots.length - excluded - counted.length,
       results: [...results.values()].sort(
         (a, b) => b.points - a.points || b.votes - a.votes,
       ),
@@ -262,9 +266,10 @@ export class VotesService {
 
     for (const tier of POINT_TIERS) {
       const count = entries.filter((e) => e.points === tier.points).length;
-      if (count !== tier.slots) {
+      // Fewer is a ballot still being filled: saved, but not counted.
+      if (count > tier.slots) {
         throw new BadRequestException(
-          `Le palier ${tier.points} points doit avoir ${tier.slots} joueur(s).`,
+          `Le palier ${tier.points} points a au plus ${tier.slots} joueur(s).`,
         );
       }
     }
@@ -291,5 +296,6 @@ function toDto(ballot: Ballot): BallotDto {
         playerId: entry.playerId,
         points: entry.points,
       })),
+    complete: ballot.entries.length === BALLOT_SIZE,
   };
 }
