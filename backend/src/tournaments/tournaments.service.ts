@@ -118,9 +118,19 @@ export class TournamentsService {
     };
   }
 
-  // Re-fetches the participants' profiles, 50 per request.
-  async syncProfiles(): Promise<void> {
-    const ids = this.participantIds();
+  // Re-fetches the participants' profiles, 50 per request; onlyMissing:
+  // just the ones never fetched, so a freeze keeps the others as they were.
+  async syncProfiles(onlyMissing = false): Promise<void> {
+    let ids = this.participantIds();
+    if (onlyMissing) {
+      const known = new Set(
+        (await this.tournamentPlayersRepository.find()).map((row) => row.id),
+      );
+      ids = ids.filter((id) => !known.has(id));
+      if (ids.length === 0) {
+        return;
+      }
+    }
     for (let i = 0; i < ids.length; i += USERS_PER_REQUEST) {
       const users = await this.osuApi.getUsers(
         ids.slice(i, i + USERS_PER_REQUEST),
@@ -135,11 +145,5 @@ export class TournamentsService {
       );
     }
     this.logger.log(`Synced ${ids.length} tournament participants`);
-  }
-
-  // True when some participant's profile was never fetched.
-  async hasMissingProfiles(): Promise<boolean> {
-    const count = await this.tournamentPlayersRepository.count();
-    return count < this.participantIds().length;
   }
 }

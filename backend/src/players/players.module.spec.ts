@@ -199,7 +199,6 @@ describe('Players module', () => {
           provide: TournamentsService,
           useValue: {
             syncProfiles: () => Promise.resolve(),
-            hasMissingProfiles: () => Promise.resolve(false),
           },
         },
         {

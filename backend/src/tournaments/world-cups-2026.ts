@@ -32,6 +32,13 @@ export const WORLD_CUPS_2026: WorldCup[] = [
     team: [3257847, 21967, 12379868, 251683, 10325072, 23235560, 12484908, 14165027],
     placement: [9, 12],
   },
+  {
+    slug: 'ezwc-2026',
+    name: 'Easy World Cup 2026',
+    // France A only: retraite, Punkysteria, Oly9919, MyzeJD, Arpi, - Sushi -
+    team: [9652467, 10451063, 10325072, 3257847, 8664713, 15830382],
+    placement: [7, 8],
+  },
 ];
 
 // The world cups a player represented France in.

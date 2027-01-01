@@ -29,7 +29,6 @@ describe('TournamentsService', () => {
           provide: getRepositoryToken(TournamentPlayer),
           useValue: {
             find: () => Promise.resolve(profiles),
-            count: () => Promise.resolve(profiles.length),
             save: (rows: TournamentPlayer[]) => {
               profiles.push(...rows);
               return Promise.resolve(rows);
@@ -59,10 +58,22 @@ describe('TournamentsService', () => {
 
   it('fetches the participants 50 at a time', async () => {
     const ids = service.participantIds();
-    expect(await service.hasMissingProfiles()).toBe(true);
     await service.syncProfiles();
     expect(osuApi.getUsers).toHaveBeenCalledTimes(Math.ceil(ids.length / 50));
-    expect(await service.hasMissingProfiles()).toBe(false);
+    expect(profiles).toHaveLength(ids.length);
+  });
+
+  it('fetches only the participants never fetched when asked', async () => {
+    const ids = service.participantIds();
+    await service.syncProfiles();
+    profiles = profiles.filter((profile) => profile.id !== ids[0]);
+    osuApi.getUsers.mockClear();
+    await service.syncProfiles(true);
+    expect(osuApi.getUsers).toHaveBeenCalledTimes(1);
+    expect(osuApi.getUsers).toHaveBeenCalledWith([ids[0]]);
+    osuApi.getUsers.mockClear();
+    await service.syncProfiles(true);
+    expect(osuApi.getUsers).not.toHaveBeenCalled();
   });
 
   it('lists the French teams with their players', async () => {
@@ -72,6 +83,7 @@ describe('TournamentsService', () => {
       ['owc-2026', 8],
       ['3wc-2026', 6],
       ['4wc-2026', 8],
+      ['ezwc-2026', 6],
     ]);
     expect(cups[0].team[1]).toMatchObject({
       osuId: 4301976,

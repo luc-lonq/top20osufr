@@ -200,7 +200,7 @@ function TournamentView({
 
 function NationalTeams({ cups }: { cups: WorldCup[] }) {
   return (
-    <div className="grid gap-x-8 gap-y-10 md:grid-cols-3">
+    <div className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
       {cups.map((cup) => (
         <section key={cup.slug} className="space-y-3">
           <div>

@@ -97,6 +97,8 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       const state = await this.syncState.load();
       if (state.frozenAt) {
+        // Participants added to the data after the freeze still need a name.
+        await this.syncMissingProfilesOnce();
         return;
       }
       if (this.syncState.isFrozen()) {
@@ -106,20 +108,21 @@ export class SyncService implements OnApplicationBootstrap, OnModuleDestroy {
       } else {
         // Players added since the last sync (an import, ...).
         await this.runExclusive(() => this.syncMissingScores());
-        if (!this.profilesChecked) {
-          // Once per start: a restricted participant never comes back from
-          // the API, so this would otherwise run every minute.
-          this.profilesChecked = true;
-          if (await this.tournamentsService.hasMissingProfiles()) {
-            await this.runExclusive(() =>
-              this.tournamentsService.syncProfiles(),
-            );
-          }
-        }
+        await this.syncMissingProfilesOnce();
       }
     } catch (error) {
       this.logger.error(`Scheduled sync failed: ${String(error)}`);
     }
+  }
+
+  // Once per start: a restricted participant never comes back from the API,
+  // so this would otherwise run every minute.
+  private async syncMissingProfilesOnce(): Promise<void> {
+    if (this.profilesChecked) {
+      return;
+    }
+    this.profilesChecked = true;
+    await this.runExclusive(() => this.tournamentsService.syncProfiles(true));
   }
 
   // Admin: syncs everyone now instead of waiting for the next run.
