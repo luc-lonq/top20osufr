@@ -4,7 +4,11 @@
 
 	# Same origin as the app, so the session cookie just works.
 	handle /api/* {
-		reverse_proxy backend:3000
+		reverse_proxy backend:3000 {
+			# Keep the visitor's address given by the server's Caddy: the
+			# backend limits the logins per address.
+			trusted_proxies private_ranges
+		}
 	}
 
 	handle {

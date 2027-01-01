@@ -13,6 +13,7 @@ import {
 import type { Request, Response } from 'express';
 import { AuthGuard, CurrentUser } from './auth.guard';
 import { AuthService, isAdminId } from './auth.service';
+import { LoginLimitGuard } from './login-limit.guard';
 import { OAUTH_STATE_COOKIE, SESSION_COOKIE } from './session-user';
 import type { SessionUser } from './session-user';
 
@@ -34,6 +35,7 @@ export class AuthController {
   }
 
   @Get('callback')
+  @UseGuards(LoginLimitGuard)
   async callback(
     @Query('code') code: string | undefined,
     @Query('state') state: string | undefined,
