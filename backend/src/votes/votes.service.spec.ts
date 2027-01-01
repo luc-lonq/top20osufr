@@ -159,6 +159,23 @@ describe('VotesService', () => {
     expect(saved.entries).toHaveLength(20);
   });
 
+  it('keeps the voter’s order within a tier, whatever order the entries load in', async () => {
+    repository.findOneBy.mockResolvedValueOnce({
+      id: 7,
+      voterId: voter.id,
+      entries: [
+        { id: 4, playerId: 104, points: 8 },
+        { id: 1, playerId: 101, points: 10 },
+        { id: 3, playerId: 103, points: 8 },
+        { id: 2, playerId: 102, points: 9 },
+      ],
+    });
+    const ballot = await service.getBallot(voter.id);
+    expect(ballot?.entries.map((entry) => entry.playerId)).toEqual([
+      101, 102, 103, 104,
+    ]);
+  });
+
   it('rejects entries that are not objects', async () => {
     await expect(
       service.submitBallot(voter, [null] as unknown as BallotEntryDto[]),

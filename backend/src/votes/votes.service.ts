@@ -284,11 +284,12 @@ function toMyDto(ballot: Ballot): MyBallotDto {
 function toDto(ballot: Ballot): BallotDto {
   return {
     ...ballot,
-    entries: ballot.entries
+    // Saved in the voter's place order; the database returns them in any.
+    entries: [...ballot.entries]
+      .sort((a, b) => b.points - a.points || a.id - b.id)
       .map((entry: BallotEntry) => ({
         playerId: entry.playerId,
         points: entry.points,
-      }))
-      .sort((a, b) => b.points - a.points),
+      })),
   };
 }
