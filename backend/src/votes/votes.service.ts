@@ -134,22 +134,26 @@ export class VotesService {
 
     // Updated in place, in one transaction: an excluded ballot stays
     // excluded, and the old entries go only once the new ones are saved.
-    const existing = await this.ballotsRepository.findOneBy({
-      voterId: voter.id,
+    return this.ballotsRepository.manager.transaction(async (manager) => {
+      // One submit at a time per voter: parallel ones would each replace the
+      // same old entries and all keep their own, counting the voter many times.
+      await manager.query('SELECT pg_advisory_xact_lock($1)', [voter.id]);
+      const ballots = manager.getRepository(Ballot);
+      const existing = await ballots.findOneBy({ voterId: voter.id });
+      const ballot = await ballots.save(
+        ballots.create({
+          ...existing,
+          voterId: voter.id,
+          voterUsername: voter.username,
+          voterCountryCode: voter.countryCode,
+          entries: entries.map((entry) => ({
+            playerId: entry.playerId,
+            points: entry.points,
+          })),
+        }),
+      );
+      return toDto(ballot);
     });
-    const ballot = await this.ballotsRepository.save(
-      this.ballotsRepository.create({
-        ...existing,
-        voterId: voter.id,
-        voterUsername: voter.username,
-        voterCountryCode: voter.countryCode,
-        entries: entries.map((entry) => ({
-          playerId: entry.playerId,
-          points: entry.points,
-        })),
-      }),
-    );
-    return toDto(ballot);
   }
 
   // Admin: one page of the ballots, oldest first.

@@ -26,7 +26,12 @@ const fullBallot: BallotEntryDto[] = [
 
 describe('VotesService', () => {
   let service: VotesService;
+  const lock = jest.fn().mockResolvedValue([]);
   const repository = {
+    manager: {
+      transaction: (run: (manager: unknown) => Promise<unknown>) =>
+        run({ query: lock, getRepository: () => repository }),
+    },
     findOneBy: jest.fn().mockResolvedValue(null),
     find: jest.fn(),
     create: jest.fn((ballot: Partial<Ballot>) => ballot),
@@ -87,6 +92,19 @@ describe('VotesService', () => {
   it('accepts a full 20-player ballot', async () => {
     const ballot = await service.submitBallot(voter, fullBallot);
     expect(ballot.entries).toHaveLength(20);
+  });
+
+  it('locks the voter before reading their ballot, so parallel submits cannot add up', async () => {
+    lock.mockClear();
+    repository.findOneBy.mockClear();
+    await service.submitBallot(voter, fullBallot);
+    expect(lock).toHaveBeenCalledWith(
+      expect.stringContaining('pg_advisory_xact_lock'),
+      [voter.id],
+    );
+    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(
+      repository.findOneBy.mock.invocationCallOrder[0],
+    );
   });
 
   it('rejects a ballot with an empty place', async () => {
