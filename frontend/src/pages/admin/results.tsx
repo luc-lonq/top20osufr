@@ -17,6 +17,14 @@ export function ResultsAdmin() {
     return <p className="text-error">{results.error.message}</p>
   }
   const { countedBallots, excludedBallots, incompleteBallots } = results.data
+  // Only full ballots count, so every tier appears in at least one breakdown.
+  const tiers = [
+    ...new Set(
+      results.data.results.flatMap((result) =>
+        Object.keys(result.pointsBreakdown).map(Number),
+      ),
+    ),
+  ].sort((a, b) => b - a)
 
   return (
     <div className="space-y-4">
@@ -25,7 +33,8 @@ export function ResultsAdmin() {
         comptés, <span className="font-bold text-ink">{excludedBallots}</span>{' '}
         exclu(s),{' '}
         <span className="font-bold text-ink">{incompleteBallots}</span>{' '}
-        incomplet(s) non compté(s).
+        incomplet(s) non compté(s). Les colonnes de points indiquent le nombre
+        de bulletins.
       </p>
       <div
         role="region"
@@ -40,7 +49,15 @@ export function ResultsAdmin() {
                 Place
               </th>
               <th scope="col">Joueur</th>
-              <th scope="col">Détail des points (points × bulletins)</th>
+              {tiers.map((points) => (
+                <th
+                  key={points}
+                  scope="col"
+                  className="text-right whitespace-nowrap"
+                >
+                  {points} {points > 1 ? 'pts' : 'pt'}
+                </th>
+              ))}
               <th scope="col" className="text-right">
                 Votes
               </th>
@@ -75,17 +92,11 @@ export function ResultsAdmin() {
                     {result.username}
                   </Link>
                 </th>
-                <td>
-                  <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                    {Object.entries(result.pointsBreakdown)
-                      .sort(([a], [b]) => Number(b) - Number(a))
-                      .map(([points, count]) => (
-                        <li key={points} className="whitespace-nowrap">
-                          {points} {Number(points) > 1 ? 'pts' : 'pt'} × {count}
-                        </li>
-                      ))}
-                  </ul>
-                </td>
+                {tiers.map((points) => (
+                  <td key={points} className="text-right">
+                    {result.pointsBreakdown[points] ?? ''}
+                  </td>
+                ))}
                 <td className="text-right">{formatNumber(result.votes)}</td>
                 <td className="text-right font-display text-xl">
                   {formatNumber(result.points)}
